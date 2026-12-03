@@ -51,6 +51,8 @@ object Playback {
         exo = ExoPlayer.Builder(app)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true)
+            .setSeekBackIncrementMs(SEEK_MS)
+            .setSeekForwardIncrementMs(SEEK_MS)
             .build()
         exo.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
@@ -143,10 +145,14 @@ object Playback {
     /** The picture's width and height, 0 until known. */
     fun videoSize(): Pair<Int, Int> = when (_engine.value) {
         Engine.VLC -> vlc?.videoSize ?: (0 to 0)
-        Engine.MEDIA3 -> exo.videoSize.width to exo.videoSize.height
+        // Some videos have non-square pixels: their real width is width × ratio.
+        Engine.MEDIA3 -> exo.videoSize.let { (it.width * it.pixelWidthHeightRatio).toInt() to it.height }
     }
 
     private const val VIDEO = "lumo.video"
+
+    /** −10 s / +10 s, everywhere (screen, notification, mini window). */
+    const val SEEK_MS = 10_000L
 
     fun isVideo(item: MediaItem): Boolean = item.mediaMetadata.extras?.getBoolean(VIDEO) == true
 
@@ -163,6 +169,8 @@ object Playback {
                     .setTitle(title)
                     .setArtist(subtitle)
                     .setMediaType(if (video) MediaMetadata.MEDIA_TYPE_VIDEO else MediaMetadata.MEDIA_TYPE_MUSIC)
+                    // The phone's files: their picture comes from Android ([Artwork]).
+                    .setArtworkUri(Uri.parse(uri).takeIf { it.scheme == "content" })
                     .setExtras(Bundle().apply { putBoolean(VIDEO, video) })
                     .build(),
             )

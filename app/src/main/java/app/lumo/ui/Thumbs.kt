@@ -23,17 +23,20 @@ object Thumbs {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024
     }
 
-    /** From the cache, else from Android (10+). Off the main thread. */
-    suspend fun load(context: Context, uri: String): Bitmap? {
-        cache.get(uri)?.let { return it }
+    /** From the cache, else from Android (10+). Off the main thread. [big]: for the player's cover. */
+    suspend fun load(context: Context, uri: String, big: Boolean = false): Bitmap? {
+        cache.get(key(uri, big))?.let { return it }
         if (Build.VERSION.SDK_INT < 29) return null
+        val size = if (big) Size(720, 720) else Size(320, 180)
         return withContext(Dispatchers.IO) {
-            runCatching { context.contentResolver.loadThumbnail(Uri.parse(uri), Size(320, 180), null) }.getOrNull()
-        }?.also { cache.put(uri, it) }
+            runCatching { context.contentResolver.loadThumbnail(Uri.parse(uri), size, null) }.getOrNull()
+        }?.also { cache.put(key(uri, big), it) }
     }
 
     /** Already decoded, if so (no blink when a row comes back on screen). */
-    fun cached(uri: String): Bitmap? = cache.get(uri)
+    fun cached(uri: String, big: Boolean = false): Bitmap? = cache.get(key(uri, big))
+
+    private fun key(uri: String, big: Boolean) = if (big) "$uri#big" else uri
 }
 
 /** A small picture of the video or of the album; null meanwhile, or if there is none. */
@@ -44,4 +47,14 @@ fun rememberThumb(m: Media): Bitmap? {
         if (value == null) value = Thumbs.load(context.applicationContext, m.uri)
     }
     return thumb.value
+}
+
+/** The cover of what plays (the phone's songs and videos), for the player; null for a link or none. */
+@Composable
+fun rememberCover(uri: String?): Bitmap? {
+    val context = LocalContext.current
+    val cover = produceState(uri?.let { Thumbs.cached(it, big = true) }, uri) {
+        if (value == null && uri != null && uri.startsWith("content:")) value = Thumbs.load(context.applicationContext, uri, big = true)
+    }
+    return cover.value
 }

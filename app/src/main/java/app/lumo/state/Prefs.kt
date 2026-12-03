@@ -12,7 +12,16 @@ data class Settings(
     val followWuos: Boolean = true,
     /** The links played lately, newest first. */
     val streams: List<String> = emptyList(),
+    /** Leaving Lumo during a video: [Leave.PIP] (mini window), [Leave.SOUND] or [Leave.PAUSE]. */
+    val onLeave: String = Leave.PIP,
 )
+
+object Leave {
+    const val PIP = "pip"
+    const val SOUND = "sound"
+    const val PAUSE = "pause"
+    val ALL = listOf(PIP, SOUND, PAUSE)
+}
 
 /** The few things remembered between launches, in SharedPreferences. */
 object Prefs {
@@ -29,6 +38,7 @@ object Prefs {
             theme = p.getString("theme", "neo") ?: "neo",
             followWuos = p.getBoolean("followWuos", true),
             streams = p.getString("streams", "").orEmpty().split('\n').filter { it.isNotBlank() },
+            onLeave = p.getString("onLeave", Leave.PIP).takeIf { it in Leave.ALL } ?: Leave.PIP,
         )
     }
 
@@ -39,6 +49,7 @@ object Prefs {
             .putString("theme", s.theme)
             .putBoolean("followWuos", s.followWuos)
             .putString("streams", s.streams.joinToString("\n"))
+            .putString("onLeave", s.onLeave)
             .apply()
     }
 

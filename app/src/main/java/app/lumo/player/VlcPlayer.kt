@@ -105,10 +105,17 @@ class VlcPlayer(context: Context, private val onEnded: () -> Unit) : SimpleBaseP
         if (view == layout) return
         if (layout != null) mp.detachViews()
         layout = view
+        // No picture to draw on (the app in the background): the sound goes on alone, the picture comes back with its view.
+        mp.setVideoTrackEnabled(view != null)
         if (view != null) {
             mp.attachViews(view, null, false, false)
             if (waitingForView) start()
         }
+    }
+
+    /** The app goes to the background without a mini window ([show] false): the sound goes on alone. */
+    fun showPicture(show: Boolean) {
+        mp.setVideoTrackEnabled(show && layout != null)
     }
 
     private fun closeMedia() {
@@ -130,6 +137,8 @@ class VlcPlayer(context: Context, private val onEnded: () -> Unit) : SimpleBaseP
             .setPlayWhenReady(wantPlay, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setContentPositionMs { mp.time.coerceAtLeast(0) }
             .setPlayerError(error)
+            .setSeekBackIncrementMs(Playback.SEEK_MS)
+            .setSeekForwardIncrementMs(Playback.SEEK_MS)
         val current = item
         if (current != null) {
             b.setPlaylist(

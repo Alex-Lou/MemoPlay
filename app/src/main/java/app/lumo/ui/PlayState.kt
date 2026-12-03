@@ -18,6 +18,8 @@ import kotlinx.coroutines.delay
 
 /** What the screens show of the playback, read a few times a second (it follows the engine in use). */
 data class PlayState(
+    /** The file or link that plays (for its picture). */
+    val uri: String? = null,
     val title: String? = null,
     val subtitle: String? = null,
     val playing: Boolean = false,
@@ -28,6 +30,8 @@ data class PlayState(
     val live: Boolean = false,
     val video: Boolean = false,
     val vlc: Boolean = false,
+    /** The picture's width / height; 0 until known. */
+    val aspect: Float = 0f,
     val hasNext: Boolean = false,
     val error: String? = null,
 )
@@ -35,7 +39,9 @@ data class PlayState(
 fun readPlayState(): PlayState {
     val p = Playback.player
     val item = p.currentMediaItem ?: return PlayState()
+    val (w, h) = Playback.videoSize()
     return PlayState(
+        uri = item.localConfiguration?.uri?.toString(),
         title = item.mediaMetadata.title?.toString(),
         subtitle = item.mediaMetadata.artist?.toString(),
         playing = p.isPlaying || (p.playWhenReady && p.playbackState == Player.STATE_BUFFERING),
@@ -45,6 +51,7 @@ fun readPlayState(): PlayState {
         live = p.isCurrentMediaItemLive || (p.playbackState == Player.STATE_READY && p.duration == C.TIME_UNSET),
         video = Playback.hasVideo(),
         vlc = Playback.engine.value == Playback.Engine.VLC,
+        aspect = if (w > 0 && h > 0) w.toFloat() / h else 0f,
         hasNext = Playback.exo.hasNextMediaItem(),
         error = p.playerError?.let { "Impossible de lire ce fichier." },
     )

@@ -1,5 +1,19 @@
 package app.lumo.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
@@ -11,6 +25,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -59,25 +74,41 @@ import org.videolan.libvlc.util.VLCVideoLayout
  * picture alone. [onVideo] tells whether a video plays (for the mini window).
  */
 @Composable
-fun PlayerScreen(inPip: Boolean, onClose: () -> Unit, onPip: () -> Unit, onVideo: (Boolean) -> Unit) {
+fun PlayerScreen(
+    inPip: Boolean,
+    onClose: () -> Unit,
+    onPip: () -> Unit,
+    onVideo: (video: Boolean, playing: Boolean) -> Unit,
+    onPictureBounds: (android.graphics.Rect) -> Unit,
+) {
     val s = rememberPlayState()
     val engine by Playback.engine.collectAsStateWithLifecycle()
-    LaunchedEffect(s.video, s.playing) { onVideo(s.video && s.playing) }
-    DisposableEffect(Unit) { onDispose { onVideo(false) } }
+    LaunchedEffect(s.video, s.playing) { onVideo(s.video, s.playing) }
+    DisposableEffect(Unit) { onDispose { onVideo(false, false) } }
 
     if (s.video) {
         var controls by remember { mutableStateOf(true) }
         // Hidden again after 3 s while it plays.
         LaunchedEffect(controls, s.playing) { if (controls && s.playing) { delay(3000); controls = false } }
+        // Turned by hand (true: landscape, false: portrait); null: as the video is.
+        var turned by remember(s.uri) { mutableStateOf<Boolean?>(null) }
+        val wide = turned ?: (s.aspect > 1f)
+        if (!inPip) FullScreen(landscape = turned ?: if (s.aspect > 1f) true else null)
         Box(
             Modifier.fillMaxSize().background(Color.Black)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { controls = !controls },
         ) {
-            VideoSurface(engine, Modifier.fillMaxSize())
+            VideoSurface(
+                engine,
+                Modifier.fillMaxSize().onGloballyPositioned { c ->
+                    val b = c.boundsInWindow()
+                    onPictureBounds(android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt()))
+                },
+            )
             if (!inPip) AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut()) {
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent, Color.Black.copy(alpha = 0.65f))))) {
-                    Header(s, onClose, onPip, light = true, Modifier.align(Alignment.TopCenter))
-                    Controls(s, light = true, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Black.copy(alpha = 0.3f), Color.Black.copy(alpha = 0.65f))))) {
+                    Header(s, onClose, onPip, light = true, Modifier.align(Alignment.TopCenter), onTurn = { turned = !wide; controls = true })
+                    VideoControls(s)
                 }
             }
         }
@@ -91,7 +122,12 @@ fun PlayerScreen(inPip: Boolean, onClose: () -> Unit, onPip: () -> Unit, onVideo
                 contentAlignment = Alignment.Center,
             ) {
                 Box(Modifier.size(232.dp).clip(CircleShape).background(c.bg.copy(alpha = 0.82f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.music, null, tint = c.primary, modifier = Modifier.size(84.dp))
+                    val cover = rememberCover(s.uri)
+                    // Crossfade: the cover shows up softly once it is read.
+                    Crossfade(cover, label = "cover") { bmp ->
+                        if (bmp != null) Image(bmp.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(Icons.music, null, tint = c.primary, modifier = Modifier.size(84.dp)) }
+                    }
                 }
             }
             Text(
@@ -134,7 +170,7 @@ private fun VideoSurface(engine: Playback.Engine, modifier: Modifier) {
 }
 
 @Composable
-private fun Header(s: PlayState, onClose: () -> Unit, onPip: (() -> Unit)?, light: Boolean, modifier: Modifier = Modifier) {
+private fun Header(s: PlayState, onClose: () -> Unit, onPip: (() -> Unit)?, light: Boolean, modifier: Modifier = Modifier, onTurn: (() -> Unit)? = null) {
     val c = LumoThemeTokens.colors
     val ink = if (light) Color.White else c.text
     Row(modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -144,31 +180,55 @@ private fun Header(s: PlayState, onClose: () -> Unit, onPip: (() -> Unit)?, ligh
             // Honest about the engine: libVLC took over for this file.
             if (s.vlc) Text("Lu par libVLC", color = if (light) Color.White.copy(alpha = 0.7f) else c.muted, fontFamily = Fonts.body, fontSize = 12.sp)
         }
+        if (onTurn != null) IconBtn(Icons.turn, "Tourner l'écran", onTurn, tint = ink)
         if (onPip != null) IconBtn(Icons.pip, "Mini fenêtre", onPip, tint = ink)
     }
 }
 
 @Composable
 private fun Controls(s: PlayState, light: Boolean, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Bar(s, light)
+        Buttons(s, light, Modifier.padding(top = 8.dp))
+        Spacer(Modifier.height(4.dp))
+    }
+}
+
+/** Over a video, as on YouTube: the buttons in the middle of the picture, the bar at the bottom. */
+@Composable
+private fun VideoControls(s: PlayState, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxSize()) {
+        Buttons(s, light = true, Modifier.align(Alignment.Center))
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Bar(s, light = true)
+        }
+    }
+}
+
+/** The error, then the bar with the times, or « En direct ». */
+@Composable
+private fun ColumnScope.Bar(s: PlayState, light: Boolean) {
+    val c = LumoThemeTokens.colors
+    val soft = if (light) Color.White.copy(alpha = 0.75f) else c.muted
+    s.error?.let { Text(it, color = c.danger, fontFamily = Fonts.body, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp)) }
+    if (s.live) LivePill(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp)) else SeekBar(s, soft)
+}
+
+/** ‹‹  −10 s  ⏯  +10 s  ›› */
+@Composable
+private fun Buttons(s: PlayState, light: Boolean, modifier: Modifier = Modifier) {
     val c = LumoThemeTokens.colors
     val ink = if (light) Color.White else c.text
-    val soft = if (light) Color.White.copy(alpha = 0.75f) else c.muted
-    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        s.error?.let { Text(it, color = c.danger, fontFamily = Fonts.body, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp)) }
-        val live = s.live
-        if (live) LivePill(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp)) else SeekBar(s, soft)
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(Icons.prev, "Précédent", { Playback.previous() }, tint = ink)
-            if (!live) IconBtn(Icons.back10, "Reculer de 10 secondes", { Playback.player.run { seekTo((currentPosition - 10_000).coerceAtLeast(0)) } }, tint = ink)
-            Box(
-                Modifier.size(68.dp).clip(CircleShape).background(Brush.linearGradient(c.grad))
-                    .clickable(onClickLabel = if (s.playing) "Pause" else "Lecture") { Playback.player.run { if (s.playing) pause() else play() } },
-                contentAlignment = Alignment.Center,
-            ) { Icon(if (s.playing) Icons.pause else Icons.play, null, tint = c.onPrimary, modifier = Modifier.size(30.dp)) }
-            if (!live) IconBtn(Icons.fwd10, "Avancer de 10 secondes", { Playback.player.run { seekTo(currentPosition + 10_000) } }, tint = ink)
-            IconBtn(Icons.next, "Suivant", { Playback.next() }, tint = ink, enabled = s.hasNext)
-        }
-        Spacer(Modifier.height(4.dp))
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        IconBtn(Icons.prev, "Précédent", { Playback.previous() }, tint = ink)
+        if (!s.live) IconBtn(Icons.back10, "Reculer de 10 secondes", { Playback.player.seekBack() }, tint = ink)
+        Box(
+            Modifier.size(68.dp).clip(CircleShape).background(Brush.linearGradient(c.grad))
+                .clickable(onClickLabel = if (s.playing) "Pause" else "Lecture") { Playback.player.run { if (s.playing) pause() else play() } },
+            contentAlignment = Alignment.Center,
+        ) { Icon(if (s.playing) Icons.pause else Icons.play, null, tint = c.onPrimary, modifier = Modifier.size(30.dp)) }
+        if (!s.live) IconBtn(Icons.fwd10, "Avancer de 10 secondes", { Playback.player.seekForward() }, tint = ink)
+        IconBtn(Icons.next, "Suivant", { Playback.next() }, tint = ink, enabled = s.hasNext)
     }
 }
 
@@ -205,4 +265,36 @@ private fun LivePill(modifier: Modifier = Modifier) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(c.primary))
         Text("En direct", color = c.primary, fontFamily = Fonts.body, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
     }
+}
+
+/**
+ * A video takes the whole screen: Android's bars hide (a swipe from the
+ * edge shows them a moment), and the screen turns: [landscape] true or
+ * false, or null to follow the phone. All back to normal when it closes.
+ */
+@Composable
+private fun FullScreen(landscape: Boolean?) {
+    val activity = LocalContext.current.findActivity() ?: return
+    DisposableEffect(activity) {
+        val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose {
+            bars.show(WindowInsetsCompat.Type.systemBars())
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+    LaunchedEffect(landscape) {
+        activity.requestedOrientation = when (landscape) {
+            true -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            false -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            null -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

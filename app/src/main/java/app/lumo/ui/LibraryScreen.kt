@@ -61,6 +61,8 @@ fun LibraryScreen(theme: String, onOpenPlayer: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
     var resumed by remember { mutableIntStateOf(0) }
+    var settingsOpen by remember { mutableStateOf(false) }
+    if (settingsOpen) SettingsDialog { settingsOpen = false }
     LifecycleResumeEffect(Unit) { resumed++; onPauseOrDispose { } }
 
     val video = tab == 0
@@ -88,6 +90,7 @@ fun LibraryScreen(theme: String, onOpenPlayer: () -> Unit) {
             TopBar("Lumo", onBack = null) {
                 IconBtn(Icons.openFile, "Ouvrir un fichier", { pick.launch(arrayOf("video/*", "audio/*", "application/ogg", "application/x-mpegurl")) })
                 ThemeToggle(theme)
+                IconBtn(Icons.more, "Réglages", { settingsOpen = true })
             }
             UpdatePill()
         } else {

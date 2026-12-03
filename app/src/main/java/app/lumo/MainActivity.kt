@@ -1,25 +1,34 @@
 package app.lumo
 
-import android.app.PictureInPictureParams
 import android.content.ComponentName
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
-import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import app.lumo.media.Opened
 import app.lumo.player.Playback
 import app.lumo.player.PlaybackService
+import app.lumo.state.Leave
 import app.lumo.state.Prefs
 import app.lumo.ui.AppBackground
 import app.lumo.ui.LibraryScreen
@@ -35,22 +44,39 @@ class MainActivity : ComponentActivity() {
 
     /** Connects to [PlaybackService]: it starts and keeps the media session (notification, background). */
     private var controller: ListenableFuture<MediaController>? = null
+    private val mini = MiniWindow(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Playback.init(this)
+        mini.start()
         controller = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
         if (savedInstanceState == null) openFrom(intent)
         setContent {
             val settings by Prefs.settings.collectAsStateWithLifecycle()
+            LaunchedEffect(settings.onLeave) { onVideo(video, playing) }
             LumoTheme(settings.theme, settings.followWuos) {
                 AppBackground {
-                    if (playerOpen) {
-                        BackHandler { playerOpen = false }
-                        PlayerScreen(inPip = inPip, onClose = { playerOpen = false }, onPip = ::enterPip, onVideo = ::updatePip)
-                    } else {
+                    // The library stays underneath (its tab, folder and scroll are kept); the player slides up over it.
+                    Box(if (playerOpen) Modifier.clearAndSetSemantics { } else Modifier) {
                         LibraryScreen(theme = settings.theme, onOpenPlayer = { playerOpen = true })
+                    }
+                    AnimatedVisibility(
+                        playerOpen,
+                        enter = slideInVertically(tween(320)) { it } + fadeIn(tween(220)),
+                        exit = slideOutVertically(tween(280)) { it } + fadeOut(tween(200)),
+                    ) {
+                        BackHandler { playerOpen = false }
+                        AppBackground {
+                            PlayerScreen(
+                                inPip = inPip,
+                                onClose = { playerOpen = false },
+                                onPip = mini::enter,
+                                onVideo = ::onVideo,
+                                onPictureBounds = { mini.bounds = it },
+                            )
+                        }
                     }
                 }
             }
@@ -77,52 +103,44 @@ class MainActivity : ComponentActivity() {
 
     // --------------------------------------------------- Picture in picture --
 
-    private var videoPlaying = false
+    /** A video is on the player screen, and plays. */
+    private var video = false
+    private var playing = false
 
-    private fun pipParams(): PictureInPictureParams {
-        val (w, h) = Playback.videoSize()
-        val ratio = if (w > 0 && h > 0) Rational(w, h) else Rational(16, 9)
-        // Android refuses ratios beyond 2.39:1 either way.
-        val clamped = when {
-            ratio.toFloat() > 2.39f -> Rational(239, 100)
-            ratio.toFloat() < 1 / 2.39f -> Rational(100, 239)
-            else -> ratio
-        }
-        val b = PictureInPictureParams.Builder().setAspectRatio(clamped)
-        if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(videoPlaying).setSeamlessResizeEnabled(true)
-        return b.build()
-    }
-
-    /** The player says whether a video plays: the middle button then shrinks it into a mini window by itself. */
-    private fun updatePip(playing: Boolean) {
-        videoPlaying = playing
-        runCatching { setPictureInPictureParams(pipParams()) }
-    }
-
-    private fun enterPip() {
-        runCatching { enterPictureInPictureMode(pipParams()) }
+    /** The player says whether a video is shown and plays (or the setting changed): the mini window follows. */
+    private fun onVideo(video: Boolean, playing: Boolean) {
+        this.video = video
+        this.playing = playing
+        mini.update(playing, auto = video && playing && Prefs.settings.value.onLeave == Leave.PIP)
     }
 
     /** Before Android 12 there is no automatic mini window: ask for it when the user leaves. */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (Build.VERSION.SDK_INT < 31 && videoPlaying && playerOpen) enterPip()
+        if (Build.VERSION.SDK_INT < 31 && video && playerOpen && Playback.player.isPlaying && Prefs.settings.value.onLeave == Leave.PIP) mini.enter()
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPip = isInPictureInPictureMode
-        // The mini window closed (swiped away): stop the picture with it.
-        if (!isInPictureInPictureMode && lifecycle.currentState == androidx.lifecycle.Lifecycle.State.CREATED) Playback.player.pause()
+        // The mini window closed by a swipe: the sound goes on (the notification controls it).
     }
 
-    /** Leaving without a mini window: a video pauses; music goes on. */
+    override fun onStart() {
+        super.onStart()
+        Playback.vlc?.showPicture(true)
+    }
+
+    /** Leaving without a mini window: a video pauses if so chosen, else its sound goes on; music always goes on. */
     override fun onStop() {
         super.onStop()
-        if (!isInPictureInPictureMode && Playback.hasVideo()) Playback.player.pause()
+        if (isInPictureInPictureMode) return
+        if (Playback.hasVideo() && Prefs.settings.value.onLeave == Leave.PAUSE) Playback.player.pause()
+        Playback.vlc?.showPicture(false)
     }
 
     override fun onDestroy() {
+        mini.stop()
         controller?.let { MediaController.releaseFuture(it) }
         super.onDestroy()
     }
