@@ -42,8 +42,11 @@ object Playback {
     /** The player in use now. */
     val player: Player get() = if (_engine.value == Engine.VLC) vlc ?: exo else exo
 
+    private var ready = false
+
     fun init(context: Context) {
-        if (::app.isInitialized) return
+        if (ready) return
+        ready = true
         app = context.applicationContext
         exo = ExoPlayer.Builder(app)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
@@ -64,6 +67,12 @@ object Playback {
     fun play(items: List<MediaItem>, index: Int = 0) {
         toMedia3()
         exo.setMediaItems(items, index.coerceIn(0, (items.size - 1).coerceAtLeast(0)), 0)
+        startCurrent()
+    }
+
+    /** Plays exo's current item: with Media3, or with libVLC for a link Media3 can't open. */
+    private fun startCurrent() {
+        if (Fallback.vlcOnly(exo.currentMediaItem?.localConfiguration?.uri?.scheme)) { toVlc(); return }
         exo.prepare()
         exo.play()
     }
@@ -81,11 +90,24 @@ object Playback {
         v.open(item, at, video)
     }
 
+    /** Back to Media3; libVLC (tens of MB) is freed until it is needed again. */
     private fun toMedia3() {
         if (_engine.value == Engine.MEDIA3) return
-        vlc?.stop()
         _engine.value = Engine.MEDIA3
         session?.player = exo
+        vlc?.release()
+        vlc = null
+    }
+
+    /** The service ends: both engines are freed ([init] builds them again next time). */
+    fun release() {
+        if (!ready) return
+        session = null
+        _engine.value = Engine.MEDIA3
+        vlc?.release()
+        vlc = null
+        exo.release()
+        ready = false
     }
 
     /** libVLC finished its item: the folder goes on with Media3. */
@@ -93,21 +115,20 @@ object Playback {
         if (!exo.hasNextMediaItem()) return
         toMedia3()
         exo.seekToNextMediaItem()
-        exo.prepare()
-        exo.play()
+        startCurrent()
     }
 
     fun next() {
         if (!exo.hasNextMediaItem()) return
         toMedia3()
-        exo.seekToNextMediaItem(); exo.prepare(); exo.play()
+        exo.seekToNextMediaItem(); startCurrent()
     }
 
     fun previous() {
         if (_engine.value == Engine.VLC) {
             if ((vlc?.positionMs ?: 0) > 3000 || !exo.hasPreviousMediaItem()) { vlc?.seekTo(0); return }
             toMedia3()
-            exo.seekToPreviousMediaItem(); exo.prepare(); exo.play()
+            exo.seekToPreviousMediaItem(); startCurrent()
             return
         }
         exo.seekToPrevious(); if (exo.playbackState == Player.STATE_IDLE) exo.prepare(); exo.play()

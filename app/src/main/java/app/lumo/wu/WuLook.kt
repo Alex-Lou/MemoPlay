@@ -14,7 +14,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import app.lumo.state.Prefs
-import app.lumo.ui.MemoColors
+import app.lumo.ui.LumoColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,7 +31,7 @@ import java.io.File
 object WuLook {
     private val LOOK: Uri = Uri.parse("content://app.wuos.look/look")
 
-    class Shared(val colors: MemoColors, val body: FontFamily?, val digits: FontFamily?)
+    class Shared(val colors: LumoColors, val body: FontFamily?, val digits: FontFamily?)
 
     /** What WuOS shares now, or null. Compose state: the screens follow it. */
     var look by mutableStateOf<Shared?>(null)
@@ -102,7 +102,7 @@ object WuColors {
      * WuOS's colours (ARGB ints, by column name) as Lumo's roles; null
      * if a version we don't know or a colour is missing.
      */
-    fun of(row: Map<String, Any?>): MemoColors? {
+    fun of(row: Map<String, Any?>): LumoColors? {
         if (row["version"] != VERSION) return null
         fun c(name: String): Color = Color(row[name] as? Int ?: throw NoSuchElementException(name))
         return runCatching {
@@ -110,7 +110,7 @@ object WuColors {
             val accent = c("accent")
             val accent2 = c("accent2")
             val middle = lerp(accent, accent2, 0.5f)
-            MemoColors(
+            LumoColors(
                 isDark = !light,
                 bg = c("bg"), bg2 = c("elev1"), surface = c("surface"), surface2 = c("elev2"), border = c("line"),
                 text = c("text"), muted = c("text2"),

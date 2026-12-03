@@ -82,7 +82,7 @@ fun PlayerScreen(inPip: Boolean, onClose: () -> Unit, onPip: () -> Unit, onVideo
             }
         }
     } else {
-        val c = MemoTheme.colors
+        val c = LumoThemeTokens.colors
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Header(s, onClose, onPip = null, light = false)
             Spacer(Modifier.weight(1f))
@@ -95,7 +95,7 @@ fun PlayerScreen(inPip: Boolean, onClose: () -> Unit, onPip: () -> Unit, onVideo
                 }
             }
             Text(
-                s.title.orEmpty(), color = c.text, fontFamily = MemoTheme.type.display, fontWeight = FontWeight.Bold, fontSize = 24.sp,
+                s.title.orEmpty(), color = c.text, fontFamily = LumoThemeTokens.type.display, fontWeight = FontWeight.Bold, fontSize = 24.sp,
                 textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 28.dp),
             )
@@ -135,7 +135,7 @@ private fun VideoSurface(engine: Playback.Engine, modifier: Modifier) {
 
 @Composable
 private fun Header(s: PlayState, onClose: () -> Unit, onPip: (() -> Unit)?, light: Boolean, modifier: Modifier = Modifier) {
-    val c = MemoTheme.colors
+    val c = LumoThemeTokens.colors
     val ink = if (light) Color.White else c.text
     Row(modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconBtn(Icons.back, "Retour à la bibliothèque", onClose, tint = ink)
@@ -150,39 +150,59 @@ private fun Header(s: PlayState, onClose: () -> Unit, onPip: (() -> Unit)?, ligh
 
 @Composable
 private fun Controls(s: PlayState, light: Boolean, modifier: Modifier = Modifier) {
-    val c = MemoTheme.colors
+    val c = LumoThemeTokens.colors
     val ink = if (light) Color.White else c.text
     val soft = if (light) Color.White.copy(alpha = 0.75f) else c.muted
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         s.error?.let { Text(it, color = c.danger, fontFamily = Fonts.body, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp)) }
-        // While dragging, the bar follows the finger; the player seeks when it is let go.
-        var dragging by remember { mutableStateOf(false) }
-        var drag by remember { mutableFloatStateOf(0f) }
-        val live = s.durationMs <= 0
-        val fraction = if (live) 0f else (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f)
-        Slider(
-            value = if (dragging) drag else fraction,
-            onValueChange = { dragging = true; drag = it },
-            onValueChangeFinished = { Playback.player.seekTo((drag * s.durationMs).toLong()); dragging = false },
-            enabled = !live,
-            colors = SliderDefaults.colors(thumbColor = c.primary, activeTrackColor = c.primary, inactiveTrackColor = soft.copy(alpha = 0.3f)),
-        )
-        Row(Modifier.fillMaxWidth()) {
-            Text(Library.duration(if (dragging) (drag * s.durationMs).toLong() else s.positionMs).ifEmpty { "0:00" }, color = soft, fontFamily = Fonts.grotesk, fontSize = 12.sp)
-            Spacer(Modifier.weight(1f))
-            Text(if (live) "En direct" else Library.duration(s.durationMs), color = soft, fontFamily = Fonts.grotesk, fontSize = 12.sp)
-        }
+        val live = s.live
+        if (live) LivePill(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp)) else SeekBar(s, soft)
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             IconBtn(Icons.prev, "Précédent", { Playback.previous() }, tint = ink)
-            IconBtn(Icons.back10, "Reculer de 10 secondes", { Playback.player.run { seekTo((currentPosition - 10_000).coerceAtLeast(0)) } }, tint = ink, enabled = !live)
+            if (!live) IconBtn(Icons.back10, "Reculer de 10 secondes", { Playback.player.run { seekTo((currentPosition - 10_000).coerceAtLeast(0)) } }, tint = ink)
             Box(
                 Modifier.size(68.dp).clip(CircleShape).background(Brush.linearGradient(c.grad))
                     .clickable(onClickLabel = if (s.playing) "Pause" else "Lecture") { Playback.player.run { if (s.playing) pause() else play() } },
                 contentAlignment = Alignment.Center,
             ) { Icon(if (s.playing) Icons.pause else Icons.play, null, tint = c.onPrimary, modifier = Modifier.size(30.dp)) }
-            IconBtn(Icons.fwd10, "Avancer de 10 secondes", { Playback.player.run { seekTo(currentPosition + 10_000) } }, tint = ink, enabled = !live)
+            if (!live) IconBtn(Icons.fwd10, "Avancer de 10 secondes", { Playback.player.run { seekTo(currentPosition + 10_000) } }, tint = ink)
             IconBtn(Icons.next, "Suivant", { Playback.next() }, tint = ink, enabled = s.hasNext)
         }
         Spacer(Modifier.height(4.dp))
+    }
+}
+
+/** The bar: while dragging it follows the finger; the player seeks when it is let go. */
+@Composable
+private fun SeekBar(s: PlayState, soft: Color) {
+    val c = LumoThemeTokens.colors
+    var dragging by remember { mutableStateOf(false) }
+    var drag by remember { mutableFloatStateOf(0f) }
+    val known = s.durationMs > 0
+    val fraction = if (known) (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f
+    Slider(
+        value = if (dragging) drag else fraction,
+        onValueChange = { dragging = true; drag = it },
+        onValueChangeFinished = { Playback.player.seekTo((drag * s.durationMs).toLong()); dragging = false },
+        enabled = known,
+        colors = SliderDefaults.colors(thumbColor = c.primary, activeTrackColor = c.primary, inactiveTrackColor = soft.copy(alpha = 0.3f)),
+    )
+    Row(Modifier.fillMaxWidth()) {
+        Text(Library.duration(if (dragging) (drag * s.durationMs).toLong() else s.positionMs).ifEmpty { "0:00" }, color = soft, fontFamily = Fonts.grotesk, fontSize = 12.sp)
+        Spacer(Modifier.weight(1f))
+        Text(Library.duration(s.durationMs).ifEmpty { "–:––" }, color = soft, fontFamily = Fonts.grotesk, fontSize = 12.sp)
+    }
+}
+
+/** A live stream (radio, live video) has no end: « ● En direct » instead of the bar. */
+@Composable
+private fun LivePill(modifier: Modifier = Modifier) {
+    val c = LumoThemeTokens.colors
+    Row(
+        modifier.clip(CircleShape).background(c.primary.copy(alpha = 0.16f)).padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(c.primary))
+        Text("En direct", color = c.primary, fontFamily = Fonts.body, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
     }
 }

@@ -1,11 +1,17 @@
 package app.lumo.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import app.lumo.player.Playback
 import kotlinx.coroutines.delay
@@ -18,6 +24,8 @@ data class PlayState(
     val buffering: Boolean = false,
     val positionMs: Long = 0,
     val durationMs: Long = 0,
+    /** A live stream (no end): known once it plays, never while it loads. */
+    val live: Boolean = false,
     val video: Boolean = false,
     val vlc: Boolean = false,
     val hasNext: Boolean = false,
@@ -34,6 +42,7 @@ fun readPlayState(): PlayState {
         buffering = p.playbackState == Player.STATE_BUFFERING,
         positionMs = p.currentPosition.coerceAtLeast(0),
         durationMs = p.duration.takeIf { it > 0 } ?: 0,
+        live = p.isCurrentMediaItemLive || (p.playbackState == Player.STATE_READY && p.duration == C.TIME_UNSET),
         video = Playback.hasVideo(),
         vlc = Playback.engine.value == Playback.Engine.VLC,
         hasNext = Playback.exo.hasNextMediaItem(),
@@ -41,9 +50,29 @@ fun readPlayState(): PlayState {
     )
 }
 
+/**
+ * The playback for a screen: read again on each player event, and while it
+ * plays, 4 times a second for the bar (only while the screen is visible).
+ * Nothing runs when nothing plays.
+ */
 @Composable
 fun rememberPlayState(): PlayState {
     var s by remember { mutableStateOf(readPlayState()) }
-    LaunchedEffect(Unit) { while (true) { s = readPlayState(); delay(250) } }
+    val engine by Playback.engine.collectAsStateWithLifecycle()
+    DisposableEffect(engine) {
+        val p = Playback.player
+        val listener = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) { s = readPlayState() }
+        }
+        p.addListener(listener)
+        s = readPlayState()
+        onDispose { p.removeListener(listener) }
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(s.playing, lifecycle) {
+        if (s.playing) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) { s = readPlayState(); delay(250) }
+        }
+    }
     return s
 }

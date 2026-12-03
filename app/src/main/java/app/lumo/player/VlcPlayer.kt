@@ -1,7 +1,6 @@
 package app.lumo.player
 
 import android.content.Context
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
@@ -38,6 +37,8 @@ class VlcPlayer(context: Context, private val onEnded: () -> Unit) : SimpleBaseP
     private var durationMs = 0L
     private var layout: VLCVideoLayout? = null
     private var waitingForView = false
+    /** A video waiting for its view starts anyway after a moment (cancelled by the next file). */
+    private val startAnyway = Runnable { if (waitingForView) start() }
 
     /** Has a picture (libVLC opened a video output). */
     var hasVideo = false
@@ -88,12 +89,13 @@ class VlcPlayer(context: Context, private val onEnded: () -> Unit) : SimpleBaseP
         wantPlay = true
         if (video && layout == null) {
             waitingForView = true
-            main.postDelayed({ if (waitingForView) start() }, 1500)
+            main.postDelayed(startAnyway, 1500)
         } else start()
         invalidateState()
     }
 
     private fun start() {
+        main.removeCallbacks(startAnyway)
         waitingForView = false
         mp.play()
     }
@@ -110,6 +112,8 @@ class VlcPlayer(context: Context, private val onEnded: () -> Unit) : SimpleBaseP
     }
 
     private fun closeMedia() {
+        main.removeCallbacks(startAnyway)
+        waitingForView = false
         if (mp.media != null) mp.stop()
         runCatching { fd?.close() }
         fd = null
@@ -169,8 +173,11 @@ class VlcPlayer(context: Context, private val onEnded: () -> Unit) : SimpleBaseP
     }
 
     override fun handleRelease(): ListenableFuture<*> {
+        main.removeCallbacksAndMessages(null)
         closeMedia()
         if (layout != null) mp.detachViews()
+        layout = null
+        mp.setEventListener(null)
         mp.release()
         vlc.release()
         return Futures.immediateVoidFuture()
@@ -178,9 +185,4 @@ class VlcPlayer(context: Context, private val onEnded: () -> Unit) : SimpleBaseP
 
     /** For the screens: where it is (ms). */
     val positionMs: Long get() = mp.time.coerceAtLeast(0)
-
-    companion object {
-        /** A link's or file's [Uri] for libVLC, as Media3 has it. */
-        fun uriOf(item: MediaItem): Uri? = item.localConfiguration?.uri
-    }
 }

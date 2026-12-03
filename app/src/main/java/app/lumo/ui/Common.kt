@@ -8,26 +8,19 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,20 +33,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.lumo.wu.WuLook
@@ -73,7 +58,7 @@ fun TopBar(title: String, onBack: (() -> Unit)?, actions: @Composable () -> Unit
         if (onBack != null) IconBtn(Icons.back, "Retour", onBack)
         if (onBack == null) ScreenTitle(title, Modifier.weight(1f))
         else Text(
-            title, color = MemoTheme.colors.text, fontFamily = MemoTheme.type.display, fontWeight = FontWeight.Bold,
+            title, color = LumoThemeTokens.colors.text, fontFamily = LumoThemeTokens.type.display, fontWeight = FontWeight.Bold,
             fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 4.dp),
         )
         actions()
@@ -81,7 +66,7 @@ fun TopBar(title: String, onBack: (() -> Unit)?, actions: @Composable () -> Unit
 }
 
 @Composable
-fun IconBtn(icon: ImageVector, label: String, onClick: () -> Unit, tint: Color = MemoTheme.colors.muted, enabled: Boolean = true) {
+fun IconBtn(icon: ImageVector, label: String, onClick: () -> Unit, tint: Color = LumoThemeTokens.colors.muted, enabled: Boolean = true) {
     Box(
         Modifier.size(44.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -115,7 +100,7 @@ fun ThemeToggle(theme: String) {
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
-        text.uppercase(), color = MemoTheme.colors.muted, fontFamily = Fonts.body, fontWeight = FontWeight.SemiBold,
+        text.uppercase(), color = LumoThemeTokens.colors.muted, fontFamily = Fonts.body, fontWeight = FontWeight.SemiBold,
         fontSize = 12.sp, letterSpacing = 1.sp, modifier = modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp),
     )
 }
@@ -136,7 +121,7 @@ class ToastState {
 
 @Composable
 fun MemoToast(state: ToastState, modifier: Modifier = Modifier) {
-    val c = MemoTheme.colors
+    val c = LumoThemeTokens.colors
     LaunchedEffect(state.id) {
         if (state.message != null) { delay(if (state.action != null) 6000 else 3000); state.hide() }
     }
@@ -166,7 +151,7 @@ fun MemoToast(state: ToastState, modifier: Modifier = Modifier) {
 /** Empty state: a big soft icon, a title in the script font, a hint. */
 @Composable
 fun Empty(icon: ImageVector, title: String, hint: String) {
-    val c = MemoTheme.colors
+    val c = LumoThemeTokens.colors
     Column(Modifier.fillMaxWidth().padding(top = 48.dp, start = 32.dp, end = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(icon, null, tint = c.primary.copy(alpha = 0.7f), modifier = Modifier.size(64.dp))
         Text(title, color = c.primary, fontFamily = Fonts.script, fontSize = 30.sp, modifier = Modifier.padding(top = 8.dp))
@@ -178,11 +163,11 @@ fun Empty(icon: ImageVector, title: String, hint: String) {
 
 @Composable
 fun ConfirmDialog(title: String, text: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    val c = MemoTheme.colors
+    val c = LumoThemeTokens.colors
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = c.bg2,
-        title = { Text(title, color = c.text, fontFamily = MemoTheme.type.display, fontWeight = FontWeight.Bold) },
+        title = { Text(title, color = c.text, fontFamily = LumoThemeTokens.type.display, fontWeight = FontWeight.Bold) },
         text = { Text(text, color = c.muted, fontFamily = Fonts.body) },
         confirmButton = { TextButton(onClick = onConfirm) { Text(confirm, color = c.danger, fontWeight = FontWeight.SemiBold) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler", color = c.muted) } },
@@ -197,7 +182,7 @@ fun UpdatePill() {
     var available by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { available = UpdateCheck.isUpdateAvailable() }
     if (!available) return
-    val c = MemoTheme.colors
+    val c = LumoThemeTokens.colors
     Row(
         Modifier.padding(start = 16.dp, top = 4.dp).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape)
             .clickable(role = Role.Button) {

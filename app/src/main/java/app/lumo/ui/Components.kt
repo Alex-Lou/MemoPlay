@@ -108,7 +108,7 @@ object Icons {
 }
 
 @Composable
-fun MemoIcon(icon: ImageVector, contentDescription: String?, tint: Color = MemoTheme.colors.text, size: Dp = 24.dp) {
+fun MemoIcon(icon: ImageVector, contentDescription: String?, tint: Color = LumoThemeTokens.colors.text, size: Dp = 24.dp) {
     Icon(icon, contentDescription, tint = tint, modifier = Modifier.size(size))
 }
 
@@ -142,7 +142,7 @@ private val earInRight = PathParser().parsePathString("M77 40 C80 30 80 22 77 18
  */
 @Composable
 fun CatFab(onClick: () -> Unit, contentDescription: String, size: Dp = 88.dp, icon: ImageVector = Icons.plus) {
-    val c = MemoTheme.colors
+    val c = LumoThemeTokens.colors
     val twitch by rememberInfiniteTransition(label = "ear").animateFloat(
         initialValue = 0f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(11000), RepeatMode.Restart), label = "t",
@@ -194,7 +194,7 @@ val CardShape = RoundedCornerShape(18.dp)
 /** Kit-nNote's card: rounded 18dp, surface, thin border. */
 @Composable
 fun MemoCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
-    val c = MemoTheme.colors
+    val c = LumoThemeTokens.colors
     Surface(
         modifier = modifier.then(if (onClick != null) Modifier.clip(CardShape).clickable(onClick = onClick) else Modifier),
         shape = CardShape,
@@ -214,7 +214,7 @@ fun PillButton(
     icon: ImageVector? = null,
     enabled: Boolean = true,
 ) {
-    val c = MemoTheme.colors
+    val c = LumoThemeTokens.colors
     val bg = if (primary) Modifier.background(gradBrush(), CircleShape) else Modifier.background(c.surface2, CircleShape).border(1.dp, c.border, CircleShape)
     Row(
         modifier
@@ -238,7 +238,7 @@ fun PillButton(
 /** A round icon button (36–56dp). */
 @Composable
 fun RoundButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit, size: Dp = 52.dp, primary: Boolean = false) {
-    val c = MemoTheme.colors
+    val c = LumoThemeTokens.colors
     Box(
         Modifier
             .size(size)
@@ -254,7 +254,7 @@ fun RoundButton(icon: ImageVector, contentDescription: String, onClick: () -> Un
 /** A chip, selected = filled with primary. */
 @Composable
 fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, contentDescription: String? = null) {
-    val c = MemoTheme.colors
+    val c = LumoThemeTokens.colors
     Box(
         modifier
             .clip(CircleShape)
@@ -276,7 +276,7 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
 /** A progress ring in the brand gradient (0..1), with content in the middle. */
 @Composable
 fun ProgressRing(progress: Float, modifier: Modifier = Modifier, stroke: Dp = 10.dp, content: @Composable () -> Unit) {
-    val c = MemoTheme.colors
+    val c = LumoThemeTokens.colors
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
             val w = stroke.toPx()
@@ -300,7 +300,7 @@ data class Tab(val label: String, val icon: ImageVector)
 /** The bottom bar: four tabs, the selected one in a soft gradient pill. */
 @Composable
 fun TabBar(tabs: List<Tab>, selected: Int, onSelect: (Int) -> Unit) {
-    val c = MemoTheme.colors
+    val c = LumoThemeTokens.colors
     Row(
         Modifier
             .fillMaxWidth()
@@ -344,13 +344,13 @@ fun TabBar(tabs: List<Tab>, selected: Int, onSelect: (Int) -> Unit) {
 /** A screen title: big, in the display font, with the brand gradient. */
 @Composable
 fun ScreenTitle(text: String, modifier: Modifier = Modifier) {
-    val c = MemoTheme.colors
+    val c = LumoThemeTokens.colors
     val brush = remember(c) { Brush.linearGradient(c.grad) }
     Text(
         text,
         modifier = modifier,
         style = androidx.compose.ui.text.TextStyle(brush = brush),
-        fontFamily = MemoTheme.type.display,
+        fontFamily = LumoThemeTokens.type.display,
         fontWeight = FontWeight.Bold,
         fontSize = 32.sp,
     )

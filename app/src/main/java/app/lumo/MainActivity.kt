@@ -24,7 +24,7 @@ import app.lumo.player.PlaybackService
 import app.lumo.state.Prefs
 import app.lumo.ui.AppBackground
 import app.lumo.ui.LibraryScreen
-import app.lumo.ui.MemoClockTheme
+import app.lumo.ui.LumoTheme
 import app.lumo.ui.PlayerScreen
 import app.lumo.wu.WuLook
 import com.google.common.util.concurrent.ListenableFuture
@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) openFrom(intent)
         setContent {
             val settings by Prefs.settings.collectAsStateWithLifecycle()
-            MemoClockTheme(settings.theme, settings.followWuos) {
+            LumoTheme(settings.theme, settings.followWuos) {
                 AppBackground {
                     if (playerOpen) {
                         BackHandler { playerOpen = false }

@@ -27,4 +27,9 @@ object Fallback {
     /** The file has sound or picture, but Media3 can decode none of it. */
     fun missesTracks(tracks: Tracks): Boolean =
         listOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO).any { tracks.containsType(it) && !tracks.isTypeSupported(it, false) }
+
+    /** Links Media3 can't open at all (cameras, some live streams): straight to libVLC. */
+    private val VLC_SCHEMES = setOf("rtsp", "rtsps", "rtmp", "rtmps", "mms")
+
+    fun vlcOnly(scheme: String?): Boolean = scheme?.lowercase() in VLC_SCHEMES
 }

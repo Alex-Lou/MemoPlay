@@ -33,9 +33,9 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
-        Playback.session = null
         session?.release()
         session = null
+        Playback.release()
         super.onDestroy()
     }
 }

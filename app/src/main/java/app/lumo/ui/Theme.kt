@@ -28,7 +28,7 @@ import app.lumo.wu.WuLook
 /*
  * Design tokens, the same as Kit-nNote's tokens.css (and MemoCat's): one
  * palette (primitives), then roles per theme. Screens read roles only, via
- * MemoTheme.colors, never a raw colour.
+ * LumoThemeTokens.colors, never a raw colour.
  */
 private object Pal {
     val white = Color(0xFFFFFFFF)
@@ -45,7 +45,7 @@ private object Pal {
 }
 
 @Immutable
-data class MemoColors(
+data class LumoColors(
     val isDark: Boolean,
     val bg: Color, val bg2: Color, val surface: Color, val surface2: Color, val border: Color,
     val text: Color, val muted: Color,
@@ -58,7 +58,7 @@ data class MemoColors(
     val bgEnd: Color? = null,
 )
 
-val NeoColors = MemoColors(
+val NeoColors = LumoColors(
     isDark = true,
     bg = Pal.night950, bg2 = Pal.night900, surface = Pal.night850, surface2 = Pal.night800,
     border = Color.White.copy(alpha = 0.10f), text = Pal.lilac50, muted = Pal.lilac400,
@@ -67,7 +67,7 @@ val NeoColors = MemoColors(
     glows = listOf(Pal.purple500.copy(alpha = 0.28f), Pal.cyan400.copy(alpha = 0.18f), Pal.pink500.copy(alpha = 0.20f)),
 )
 
-val ScrapbookColors = MemoColors(
+val ScrapbookColors = LumoColors(
     isDark = false,
     bg = Pal.sand200, bg2 = Pal.sand250, surface = Pal.paper50, surface2 = Pal.paper100,
     border = Pal.sand300, text = Pal.brown800, muted = Pal.brown500,
@@ -92,14 +92,14 @@ object Fonts {
 }
 
 @Immutable
-data class MemoType(val display: FontFamily, val body: FontFamily, val script: FontFamily)
+data class LumoType(val display: FontFamily, val body: FontFamily, val script: FontFamily)
 
 private val LocalColors = staticCompositionLocalOf { NeoColors }
-private val LocalType = staticCompositionLocalOf { MemoType(Fonts.grotesk, Fonts.body, Fonts.script) }
+private val LocalType = staticCompositionLocalOf { LumoType(Fonts.grotesk, Fonts.body, Fonts.script) }
 
-object MemoTheme {
-    val colors: MemoColors @Composable get() = LocalColors.current
-    val type: MemoType @Composable get() = LocalType.current
+object LumoThemeTokens {
+    val colors: LumoColors @Composable get() = LocalColors.current
+    val type: LumoType @Composable get() = LocalType.current
 }
 
 /**
@@ -107,10 +107,10 @@ object MemoTheme {
  * With [followWuos] and WuOS there, WuOS's colours and fonts instead.
  */
 @Composable
-fun MemoClockTheme(theme: String, followWuos: Boolean, content: @Composable () -> Unit) {
+fun LumoTheme(theme: String, followWuos: Boolean, content: @Composable () -> Unit) {
     val wu = WuLook.look?.takeIf { followWuos }
     val colors = wu?.colors ?: if (theme == "scrapbook") ScrapbookColors else NeoColors
-    val type = MemoType(
+    val type = LumoType(
         display = if (wu == null && theme == "scrapbook") Fonts.script else Fonts.grotesk,
         body = Fonts.body,
         script = Fonts.script,
@@ -146,7 +146,7 @@ fun MemoClockTheme(theme: String, followWuos: Boolean, content: @Composable () -
 /** The app's background: the base colour with three soft glows (as Kit-nNote's --app-bg). */
 @Composable
 fun AppBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
-    val c = MemoTheme.colors
+    val c = LumoThemeTokens.colors
     Box(
         modifier
             .fillMaxSize()
@@ -163,4 +163,4 @@ fun AppBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.(
 
 /** The brand gradient as a brush. */
 @Composable
-fun gradBrush(): Brush = Brush.linearGradient(MemoTheme.colors.grad)
+fun gradBrush(): Brush = Brush.linearGradient(LumoThemeTokens.colors.grad)
