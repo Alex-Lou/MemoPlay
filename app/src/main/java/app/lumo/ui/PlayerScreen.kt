@@ -8,6 +8,9 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -45,6 +48,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -88,15 +92,21 @@ fun PlayerScreen(
 
     if (s.video) {
         var controls by remember { mutableStateOf(true) }
-        // Hidden again after 3 s while it plays.
-        LaunchedEffect(controls, s.playing) { if (controls && s.playing) { delay(3000); controls = false } }
+        // Each touch on the controls (a button, the bar) counts: they hide 3 s after the last one.
+        var touched by remember { mutableIntStateOf(0) }
+        // In pause the controls stay; while it plays they hide by themselves.
+        val shown = controls || !s.playing
+        LaunchedEffect(controls, s.playing, touched) {
+            if (!s.playing) controls = true // so they are still there for 3 s when it plays again
+            else if (controls) { delay(3000); controls = false }
+        }
         // Turned by hand (true: landscape, false: portrait); null: as the video is.
         var turned by remember(s.uri) { mutableStateOf<Boolean?>(null) }
         val wide = turned ?: (s.aspect > 1f)
         if (!inPip) FullScreen(landscape = turned ?: if (s.aspect > 1f) true else null)
         Box(
             Modifier.fillMaxSize().background(Color.Black)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { controls = !controls },
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { controls = !shown },
         ) {
             VideoSurface(
                 engine,
@@ -105,8 +115,13 @@ fun PlayerScreen(
                     onPictureBounds(android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt()))
                 },
             )
-            if (!inPip) AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut()) {
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Black.copy(alpha = 0.3f), Color.Black.copy(alpha = 0.65f))))) {
+            if (!inPip) AnimatedVisibility(shown, enter = fadeIn(), exit = fadeOut()) {
+                Box(
+                    Modifier.fillMaxSize()
+                        // Seen, not taken: the buttons still get their touch.
+                        .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false); touched++ } }
+                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Black.copy(alpha = 0.3f), Color.Black.copy(alpha = 0.65f)))),
+                ) {
                     Header(s, onClose, onPip, light = true, Modifier.align(Alignment.TopCenter), onTurn = { turned = !wide; controls = true })
                     VideoControls(s)
                 }
