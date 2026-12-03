@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.lumo.media.Folder
 import app.lumo.media.Library
 import app.lumo.media.Media
+import app.lumo.media.Opened
 import app.lumo.player.Playback
 import app.lumo.state.Prefs
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +67,10 @@ fun LibraryScreen(theme: String, onOpenPlayer: () -> Unit) {
     val permission = mediaPermission(video)
     var granted by remember(permission, resumed) { mutableStateOf(ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    // Any video or song of the phone, a USB key, a cloud drive… through Android's file picker.
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) { Playback.play(listOf(Opened.item(context, uri))); onOpenPlayer() }
+    }
 
     val folders by produceState(emptyList<Folder>(), tab, granted, resumed) {
         value = if (tab == 2 || !granted) emptyList() else withContext(Dispatchers.IO) { Library.folders(Library.read(context, video)) }
@@ -80,7 +85,10 @@ fun LibraryScreen(theme: String, onOpenPlayer: () -> Unit) {
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         if (open == null) {
-            TopBar("Lumo", onBack = null) { ThemeToggle(theme) }
+            TopBar("Lumo", onBack = null) {
+                IconBtn(Icons.openFile, "Ouvrir un fichier", { pick.launch(arrayOf("video/*", "audio/*", "application/ogg", "application/x-mpegurl")) })
+                ThemeToggle(theme)
+            }
             UpdatePill()
         } else {
             TopBar(open.name, onBack = { folder = null })

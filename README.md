@@ -6,7 +6,8 @@ Un lecteur vidéo et musique pour Android, sans publicité, de la famille WuOS.
 - **Lecture en fond** avec la notification et les boutons du casque.
 - **Miniature** (image dans l'image) : la vidéo continue en petit quand on quitte l'appli.
 - **En ligne** : coller un lien (vidéo, radio, flux HLS `.m3u8` ou DASH `.mpd`) ; les derniers liens restent sous la main.
-- **Ouvrir avec Lumo** depuis le gestionnaire de fichiers ou le navigateur.
+- **Ouvrir un fichier** (bouton en haut) : n'importe quelle vidéo ou musique, même hors de la bibliothèque (clé USB, cloud…).
+- **Ouvrir avec Lumo** depuis le gestionnaire de fichiers, une messagerie ou le navigateur. Android propose « Une seule fois » ou « Toujours » : « Toujours » fait de Lumo le lecteur par défaut. Pour revenir en arrière : Paramètres → Applications → Lumo → Ouvrir par défaut → Effacer les valeurs par défaut.
 
 ## Deux moteurs
 
@@ -41,5 +42,5 @@ variables → Actions) :
 | `ANDROID_KEYSTORE_PASSWORD` | son mot de passe |
 | `ANDROID_KEY_ALIAS` | l'alias de la clé |
 
-Utiliser le même keystore que les autres applis de la famille, pour que les
-mises à jour s'installent par-dessus.
+Lumo a sa propre clé. Garder le keystore et son mot de passe hors du dépôt :
+sans eux, les mises à jour ne pourraient plus s'installer par-dessus.

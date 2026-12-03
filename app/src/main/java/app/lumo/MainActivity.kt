@@ -4,10 +4,8 @@ import android.app.PictureInPictureParams
 import android.content.ComponentName
 import android.content.Intent
 import android.content.res.Configuration
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.OpenableColumns
 import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -19,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import app.lumo.media.Opened
 import app.lumo.player.Playback
 import app.lumo.player.PlaybackService
 import app.lumo.state.Prefs
@@ -67,16 +66,9 @@ class MainActivity : ComponentActivity() {
     private fun openFrom(intent: Intent?) {
         if (intent?.action != Intent.ACTION_VIEW) return
         val uri = intent.data ?: return
-        val video = intent.type?.startsWith("video/") == true
-        Playback.play(listOf(Playback.item(uri.toString(), nameOf(uri), video = video)))
+        Playback.play(listOf(Opened.item(this, uri, intent.type)))
         playerOpen = true
     }
-
-    private fun nameOf(uri: Uri): String = runCatching {
-        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) c.getString(0) else null
-        }
-    }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Lecture"
 
     override fun onResume() {
         super.onResume()
