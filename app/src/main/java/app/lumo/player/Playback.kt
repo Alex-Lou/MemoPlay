@@ -1,0 +1,149 @@
+package app.lumo.player
+
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaSession
+import app.lumo.media.Media
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * What plays, for the whole app (screens, service, notification): Media3's
+ * ExoPlayer by default; for one item Media3 can't play, libVLC takes over,
+ * then the next item goes back to Media3. Main thread only.
+ */
+@OptIn(UnstableApi::class)
+object Playback {
+    enum class Engine { MEDIA3, VLC }
+
+    private lateinit var app: Context
+    lateinit var exo: ExoPlayer
+        private set
+    var vlc: VlcPlayer? = null
+        private set
+    /** Set by [PlaybackService]: the media session follows the engine in use. */
+    var session: MediaSession? = null
+
+    private val _engine = MutableStateFlow(Engine.MEDIA3)
+    val engine: StateFlow<Engine> = _engine.asStateFlow()
+
+    /** The player in use now. */
+    val player: Player get() = if (_engine.value == Engine.VLC) vlc ?: exo else exo
+
+    fun init(context: Context) {
+        if (::app.isInitialized) return
+        app = context.applicationContext
+        exo = ExoPlayer.Builder(app)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+        exo.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                if (Fallback.needsVlc(error.errorCode)) toVlc()
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                if (Fallback.missesTracks(tracks)) toVlc()
+            }
+        })
+    }
+
+    /** Plays [items] from [index] (a folder, or one file or link). */
+    fun play(items: List<MediaItem>, index: Int = 0) {
+        toMedia3()
+        exo.setMediaItems(items, index.coerceIn(0, (items.size - 1).coerceAtLeast(0)), 0)
+        exo.prepare()
+        exo.play()
+    }
+
+    /** Media3 can't: the same item, from where it was, through libVLC. */
+    private fun toVlc() {
+        if (_engine.value == Engine.VLC) return
+        val item = exo.currentMediaItem ?: return
+        val at = exo.currentPosition
+        val video = isVideo(item)
+        exo.stop()
+        val v = vlc ?: VlcPlayer(app) { nextAfterVlc() }.also { vlc = it }
+        _engine.value = Engine.VLC
+        session?.player = v
+        v.open(item, at, video)
+    }
+
+    private fun toMedia3() {
+        if (_engine.value == Engine.MEDIA3) return
+        vlc?.stop()
+        _engine.value = Engine.MEDIA3
+        session?.player = exo
+    }
+
+    /** libVLC finished its item: the folder goes on with Media3. */
+    private fun nextAfterVlc() {
+        if (!exo.hasNextMediaItem()) return
+        toMedia3()
+        exo.seekToNextMediaItem()
+        exo.prepare()
+        exo.play()
+    }
+
+    fun next() {
+        if (!exo.hasNextMediaItem()) return
+        toMedia3()
+        exo.seekToNextMediaItem(); exo.prepare(); exo.play()
+    }
+
+    fun previous() {
+        if (_engine.value == Engine.VLC) {
+            if ((vlc?.positionMs ?: 0) > 3000 || !exo.hasPreviousMediaItem()) { vlc?.seekTo(0); return }
+            toMedia3()
+            exo.seekToPreviousMediaItem(); exo.prepare(); exo.play()
+            return
+        }
+        exo.seekToPrevious(); if (exo.playbackState == Player.STATE_IDLE) exo.prepare(); exo.play()
+    }
+
+    /** The current item has a picture (a video, or a link that turned out to be one). */
+    fun hasVideo(): Boolean = when (_engine.value) {
+        Engine.VLC -> vlc?.hasVideo == true || exo.currentMediaItem?.let(::isVideo) == true
+        Engine.MEDIA3 -> exo.videoSize.width > 0 || exo.currentMediaItem?.let(::isVideo) == true
+    }
+
+    /** The picture's width and height, 0 until known. */
+    fun videoSize(): Pair<Int, Int> = when (_engine.value) {
+        Engine.VLC -> vlc?.videoSize ?: (0 to 0)
+        Engine.MEDIA3 -> exo.videoSize.width to exo.videoSize.height
+    }
+
+    private const val VIDEO = "lumo.video"
+
+    fun isVideo(item: MediaItem): Boolean = item.mediaMetadata.extras?.getBoolean(VIDEO) == true
+
+    /** A Media3 item for one of the phone's files. */
+    fun itemOf(m: Media): MediaItem = item(m.uri, m.title, m.folder, m.video)
+
+    /** A Media3 item for a file opened from another app, or a link (picture unknown until it plays). */
+    fun item(uri: String, title: String, subtitle: String? = null, video: Boolean = false): MediaItem =
+        MediaItem.Builder()
+            .setMediaId(uri)
+            .setUri(Uri.parse(uri))
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(title)
+                    .setArtist(subtitle)
+                    .setMediaType(if (video) MediaMetadata.MEDIA_TYPE_VIDEO else MediaMetadata.MEDIA_TYPE_MUSIC)
+                    .setExtras(Bundle().apply { putBoolean(VIDEO, video) })
+                    .build(),
+            )
+            .build()
+}

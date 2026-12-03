@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A rounded play sign in a soft halo of light (« Lumo »). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M54,30a24,24 0 1,0 0.01,0z" android:fillAlpha="0.22">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="54" android:centerY="54" android:gradientRadius="24"
+                android:startColor="#FFFFD45E" android:endColor="#00FF5BAA" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M46,39.5C46,37.2 48.5,35.8 50.5,37L68.5,48.3C70.4,49.5 70.4,52.3 68.5,53.5L50.5,64.8C48.5,66 46,64.6 46,62.3Z"
+        android:strokeLineJoin="round" android:strokeWidth="3" android:strokeColor="#00000000">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="46" android:startY="37" android:endX="70" android:endY="65"
+                android:startColor="#FFFFD45E" android:centerColor="#FFFF7D96" android:endColor="#FFA86BFA" />
+        </aapt:attr>
+    </path>
+</vector>

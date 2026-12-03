@@ -1,0 +1,188 @@
+package app.lumo.ui
+
+import android.view.ViewGroup
+import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import app.lumo.media.Library
+import app.lumo.player.Playback
+import kotlinx.coroutines.delay
+import org.videolan.libvlc.util.VLCVideoLayout
+
+/**
+ * The player: a video full screen (tap to show the controls), or the music
+ * with a big round cover in the theme's colours. In the mini window: the
+ * picture alone. [onVideo] tells whether a video plays (for the mini window).
+ */
+@Composable
+fun PlayerScreen(inPip: Boolean, onClose: () -> Unit, onPip: () -> Unit, onVideo: (Boolean) -> Unit) {
+    val s = rememberPlayState()
+    val engine by Playback.engine.collectAsStateWithLifecycle()
+    LaunchedEffect(s.video, s.playing) { onVideo(s.video && s.playing) }
+    DisposableEffect(Unit) { onDispose { onVideo(false) } }
+
+    if (s.video) {
+        var controls by remember { mutableStateOf(true) }
+        // Hidden again after 3 s while it plays.
+        LaunchedEffect(controls, s.playing) { if (controls && s.playing) { delay(3000); controls = false } }
+        Box(
+            Modifier.fillMaxSize().background(Color.Black)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { controls = !controls },
+        ) {
+            VideoSurface(engine, Modifier.fillMaxSize())
+            if (!inPip) AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut()) {
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent, Color.Black.copy(alpha = 0.65f))))) {
+                    Header(s, onClose, onPip, light = true, Modifier.align(Alignment.TopCenter))
+                    Controls(s, light = true, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp))
+                }
+            }
+        }
+    } else {
+        val c = MemoTheme.colors
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Header(s, onClose, onPip = null, light = false)
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.size(240.dp).clip(CircleShape).background(Brush.linearGradient(c.grad)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(232.dp).clip(CircleShape).background(c.bg.copy(alpha = 0.82f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.music, null, tint = c.primary, modifier = Modifier.size(84.dp))
+                }
+            }
+            Text(
+                s.title.orEmpty(), color = c.text, fontFamily = MemoTheme.type.display, fontWeight = FontWeight.Bold, fontSize = 24.sp,
+                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 28.dp),
+            )
+            s.subtitle?.let { Text(it, color = c.muted, fontFamily = Fonts.body, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp)) }
+            Spacer(Modifier.weight(1f))
+            Controls(s, light = false, Modifier.navigationBarsPadding().padding(bottom = 16.dp))
+        }
+    }
+}
+
+/** The picture: Media3's view, or libVLC's when it plays. */
+@OptIn(UnstableApi::class)
+@Composable
+private fun VideoSurface(engine: Playback.Engine, modifier: Modifier) {
+    if (engine == Playback.Engine.MEDIA3) {
+        AndroidView(
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    useController = false
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    setShutterBackgroundColor(android.graphics.Color.BLACK)
+                    player = Playback.exo
+                }
+            },
+            onRelease = { it.player = null },
+            modifier = modifier,
+        )
+    } else {
+        AndroidView(
+            factory = { ctx -> VLCVideoLayout(ctx).apply { layoutParams = ViewGroup.LayoutParams(-1, -1) } },
+            update = { Playback.vlc?.attach(it) },
+            onRelease = { Playback.vlc?.attach(null) },
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun Header(s: PlayState, onClose: () -> Unit, onPip: (() -> Unit)?, light: Boolean, modifier: Modifier = Modifier) {
+    val c = MemoTheme.colors
+    val ink = if (light) Color.White else c.text
+    Row(modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconBtn(Icons.back, "Retour à la bibliothèque", onClose, tint = ink)
+        Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+            if (light) Text(s.title.orEmpty(), color = ink, fontFamily = Fonts.body, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Honest about the engine: libVLC took over for this file.
+            if (s.vlc) Text("Lu par libVLC", color = if (light) Color.White.copy(alpha = 0.7f) else c.muted, fontFamily = Fonts.body, fontSize = 12.sp)
+        }
+        if (onPip != null) IconBtn(Icons.pip, "Mini fenêtre", onPip, tint = ink)
+    }
+}
+
+@Composable
+private fun Controls(s: PlayState, light: Boolean, modifier: Modifier = Modifier) {
+    val c = MemoTheme.colors
+    val ink = if (light) Color.White else c.text
+    val soft = if (light) Color.White.copy(alpha = 0.75f) else c.muted
+    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        s.error?.let { Text(it, color = c.danger, fontFamily = Fonts.body, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp)) }
+        // While dragging, the bar follows the finger; the player seeks when it is let go.
+        var dragging by remember { mutableStateOf(false) }
+        var drag by remember { mutableFloatStateOf(0f) }
+        val live = s.durationMs <= 0
+        val fraction = if (live) 0f else (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f)
+        Slider(
+            value = if (dragging) drag else fraction,
+            onValueChange = { dragging = true; drag = it },
+            onValueChangeFinished = { Playback.player.seekTo((drag * s.durationMs).toLong()); dragging = false },
+            enabled = !live,
+            colors = SliderDefaults.colors(thumbColor = c.primary, activeTrackColor = c.primary, inactiveTrackColor = soft.copy(alpha = 0.3f)),
+        )
+        Row(Modifier.fillMaxWidth()) {
+            Text(Library.duration(if (dragging) (drag * s.durationMs).toLong() else s.positionMs).ifEmpty { "0:00" }, color = soft, fontFamily = Fonts.grotesk, fontSize = 12.sp)
+            Spacer(Modifier.weight(1f))
+            Text(if (live) "En direct" else Library.duration(s.durationMs), color = soft, fontFamily = Fonts.grotesk, fontSize = 12.sp)
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            IconBtn(Icons.prev, "Précédent", { Playback.previous() }, tint = ink)
+            IconBtn(Icons.back10, "Reculer de 10 secondes", { Playback.player.run { seekTo((currentPosition - 10_000).coerceAtLeast(0)) } }, tint = ink, enabled = !live)
+            Box(
+                Modifier.size(68.dp).clip(CircleShape).background(Brush.linearGradient(c.grad))
+                    .clickable(onClickLabel = if (s.playing) "Pause" else "Lecture") { Playback.player.run { if (s.playing) pause() else play() } },
+                contentAlignment = Alignment.Center,
+            ) { Icon(if (s.playing) Icons.pause else Icons.play, null, tint = c.onPrimary, modifier = Modifier.size(30.dp)) }
+            IconBtn(Icons.fwd10, "Avancer de 10 secondes", { Playback.player.run { seekTo(currentPosition + 10_000) } }, tint = ink, enabled = !live)
+            IconBtn(Icons.next, "Suivant", { Playback.next() }, tint = ink, enabled = s.hasNext)
+        }
+        Spacer(Modifier.height(4.dp))
+    }
+}
