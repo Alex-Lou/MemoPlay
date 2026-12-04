@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +22,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +42,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,11 +79,18 @@ fun LibraryScreen(theme: String, onOpenPlayer: () -> Unit) {
         if (uri != null) { Playback.play(listOf(Opened.item(context, uri))); onOpenPlayer() }
     }
 
-    val folders by produceState(emptyList<Folder>(), tab, granted, resumed) {
-        value = if (tab == 2 || !granted) emptyList() else withContext(Dispatchers.IO) { Library.folders(Library.read(context, video)) }
+    val media by produceState(emptyList<Media>(), tab, granted, resumed) {
+        value = if (tab == 2 || !granted) emptyList() else withContext(Dispatchers.IO) { Library.read(context, video) }
     }
+    val folders = remember(media) { Library.folders(media) }
     val open = folders.firstOrNull { it.name == folder }
     BackHandler(enabled = folder != null) { folder = null }
+    var query by rememberSaveable(tab) { mutableStateOf("") }
+    val searching = query.isNotBlank()
+    val results = remember(media, query) {
+        if (query.isBlank()) emptyList()
+        else media.filter { it.title.contains(query.trim(), ignoreCase = true) }.sortedBy { it.title.lowercase() }
+    }
 
     fun play(items: List<Media>, index: Int) {
         Playback.play(items.map(Playback::itemOf), index)
@@ -96,9 +108,15 @@ fun LibraryScreen(theme: String, onOpenPlayer: () -> Unit) {
         } else {
             TopBar(open.name, onBack = { folder = null })
         }
+        if (open == null && granted && tab != 2) SearchBar(query) { query = it }
         Box(Modifier.weight(1f)) {
             when {
                 tab == 2 -> StreamsTab { url, title -> Prefs.rememberStream(url); Playback.play(listOf(Playback.item(url, title))); onOpenPlayer() }
+                searching -> if (results.isEmpty()) {
+                    Empty(if (video) Icons.video else Icons.music, "Rien trouvé", "Aucun titre ne contient « $query ».")
+                } else LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(results, key = { it.uri }) { m -> MediaRow(m) { play(results, results.indexOf(m)) } }
+                }
                 !granted -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Empty(if (video) Icons.video else Icons.music, "Rien à montrer…", "Lumo a besoin de voir tes ${if (video) "vidéos" else "musiques"} pour les lister.")
                     PillButton("Autoriser", { ask.launch(permission) }, Modifier.padding(top = 20.dp))
@@ -120,6 +138,30 @@ fun LibraryScreen(theme: String, onOpenPlayer: () -> Unit) {
 private fun mediaPermission(video: Boolean): String = when {
     Build.VERSION.SDK_INT >= 33 -> if (video) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_MEDIA_AUDIO
     else -> Manifest.permission.READ_EXTERNAL_STORAGE
+}
+
+/** Filters the current tab's files by title; « ✕ » clears it. */
+@Composable
+private fun SearchBar(query: String, onQuery: (String) -> Unit) {
+    val c = LumoThemeTokens.colors
+    OutlinedTextField(
+        value = query, onValueChange = onQuery, singleLine = true,
+        placeholder = { Text("Chercher un titre", color = c.muted) },
+        leadingIcon = { Icon(Icons.search, null, tint = c.muted, modifier = Modifier.size(20.dp)) },
+        trailingIcon = {
+            if (query.isNotEmpty()) Text(
+                "✕", color = c.muted, fontSize = 18.sp,
+                modifier = Modifier.clickable(onClickLabel = "Effacer la recherche") { onQuery("") }.padding(horizontal = 12.dp),
+            )
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = c.primary, unfocusedBorderColor = c.border, cursorColor = c.primary,
+            focusedTextColor = c.text, unfocusedTextColor = c.text,
+        ),
+    )
 }
 
 @Composable
