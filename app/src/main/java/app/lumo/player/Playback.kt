@@ -49,6 +49,8 @@ object Playback {
         ready = true
         app = context.applicationContext
         exo = ExoPlayer.Builder(app)
+            // MP3s told their real length (a mix's header often says only its first track's).
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(app, Mp3Lengths(app)))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .setSeekBackIncrementMs(SEEK_MS)
