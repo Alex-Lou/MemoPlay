@@ -66,6 +66,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Lumo's settings on its page in WuOS (« Applications »); WuOS only, signature checked. -->
+        <provider
+            android:name=".wu.WuSettingsProvider"
+            android:authorities="app.lumo.wuos"
+            android:exported="true" />
+
         <service
             android:name=".player.PlaybackService"
             android:exported="true"
