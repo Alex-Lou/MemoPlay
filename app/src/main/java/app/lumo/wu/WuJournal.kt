@@ -2,7 +2,6 @@ package app.lumo.wu
 
 import android.app.Application
 import android.content.Context
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
@@ -10,7 +9,7 @@ import kotlin.concurrent.thread
 
 /**
  * Sends this app's events to WuOS's journal (Dash → Journal), on the phone
- * only. Only to the real WuOS (its package, signed with our key); without it,
+ * only. Only to the real WuOS (its package, signed with WuOS's key: Signed); without it,
  * nothing happens. Never a secret, a file's or a message's content.
  */
 object WuJournal {
@@ -40,7 +39,7 @@ object WuJournal {
         runCatching {
             val pm = context.packageManager
             val provider = pm.resolveContentProvider(AUTHORITY, 0) ?: return
-            if (provider.packageName != WUOS || pm.checkSignatures(context.packageName, WUOS) != PackageManager.SIGNATURE_MATCH) return
+            if (provider.packageName != WUOS || !Signed.by(pm, WUOS, Signed.WUOS)) return
             context.contentResolver.call(Uri.parse("content://$AUTHORITY"), "log", null, Bundle().apply {
                 putString("level", level)
                 putString("text", text)

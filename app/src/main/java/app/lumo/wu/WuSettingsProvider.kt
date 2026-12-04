@@ -2,7 +2,6 @@ package app.lumo.wu
 
 import android.content.ContentProvider
 import android.content.ContentValues
-import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
 import android.os.Binder
@@ -11,7 +10,7 @@ import app.lumo.state.Prefs
 
 /**
  * Lumo's settings for WuOS's « Applications » page, and for WuOS only: the caller must
- * be app.wuos signed with the same key as Lumo (else SecurityException).
+ * be app.wuos signed with WuOS's key (Signed) (else SecurityException).
  *   call("list")                        → "version" (1), "rows" (one Bundle per [WuSettings.Row])
  *   call("set", key, extras "value")    → "ok"
  *   call("run", key)                    → "ok"
@@ -23,7 +22,7 @@ class WuSettingsProvider : ContentProvider() {
         val context = context!!
         val pm = context.packageManager
         val callers = pm.getPackagesForUid(Binder.getCallingUid())?.toList().orEmpty()
-        val ok = callers == listOf(WUOS) && pm.checkSignatures(context.packageName, WUOS) == PackageManager.SIGNATURE_MATCH
+        val ok = callers == listOf(WUOS) && Signed.by(pm, WUOS, Signed.WUOS)
         if (!ok) throw SecurityException("Not allowed")
     }
 
