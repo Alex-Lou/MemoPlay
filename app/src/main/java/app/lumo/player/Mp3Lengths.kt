@@ -11,7 +11,9 @@ import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.ForwardingSeekMap
 import androidx.media3.extractor.SeekMap
+import androidx.media3.extractor.amr.AmrExtractor
 import androidx.media3.extractor.mp3.Mp3Extractor
+import androidx.media3.extractor.ts.AdtsExtractor
 import androidx.media3.extractor.text.SubtitleParser
 import java.io.FileInputStream
 import java.nio.ByteBuffer
@@ -21,12 +23,17 @@ import java.util.concurrent.ConcurrentHashMap
  * Media3's file readers, with MP3s of the phone told their real length
  * ([Mp3Length]) when their header says less (a mix « 2 min » long instead
  * of 50), and found by time exactly (« index seeking »: the frames are
- * followed, not the header's table). Everything else as Media3 does.
+ * followed, not the header's table). .aac and .amr: length and moving
+ * worked out from their bitrate. Everything else as Media3 does.
  */
 @OptIn(UnstableApi::class)
 class Mp3Lengths(context: Context) : ExtractorsFactory {
     private val app = context.applicationContext
-    private val defaults = DefaultExtractorsFactory().setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING)
+    private val defaults = DefaultExtractorsFactory()
+        .setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING)
+        // .aac (ADTS) and .amr files have no table of times: without this, no length and no moving in them.
+        .setAdtsExtractorFlags(AdtsExtractor.FLAG_ENABLE_CONSTANT_BITRATE_SEEKING or AdtsExtractor.FLAG_ENABLE_CONSTANT_BITRATE_SEEKING_ALWAYS)
+        .setAmrExtractorFlags(AmrExtractor.FLAG_ENABLE_CONSTANT_BITRATE_SEEKING or AmrExtractor.FLAG_ENABLE_CONSTANT_BITRATE_SEEKING_ALWAYS)
 
     override fun createExtractors(): Array<Extractor> = defaults.createExtractors()
 

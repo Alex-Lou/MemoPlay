@@ -48,7 +48,8 @@ fun readPlayState(): PlayState {
         buffering = p.playbackState == Player.STATE_BUFFERING,
         positionMs = p.currentPosition.coerceAtLeast(0),
         durationMs = p.duration.takeIf { it > 0 } ?: 0,
-        live = p.isCurrentMediaItemLive || (p.playbackState == Player.STATE_READY && p.duration == C.TIME_UNSET),
+        // A file of the phone is never live, even when its length is not known.
+        live = p.isCurrentMediaItemLive || (p.playbackState == Player.STATE_READY && p.duration == C.TIME_UNSET && !Playback.isLocal(item)),
         video = Playback.hasVideo(),
         vlc = Playback.engine.value == Playback.Engine.VLC,
         aspect = if (w > 0 && h > 0) w.toFloat() / h else 0f,

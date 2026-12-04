@@ -64,6 +64,16 @@ object Playback {
                 if (vlc) toVlc()
             }
 
+            // A file of the phone whose length or moving Media3 can't find: to the Journal, with its kind only.
+            override fun onPlaybackStateChanged(state: Int) {
+                val item = exo.currentMediaItem ?: return
+                if (state != Player.STATE_READY || !isLocal(item)) return
+                if (exo.duration == C.TIME_UNSET || !exo.isCurrentMediaItemSeekable) {
+                    val kind = exo.audioFormat?.sampleMimeType ?: exo.videoFormat?.sampleMimeType ?: "?"
+                    WuJournal.warn(app, "Lecture : " + (if (exo.duration == C.TIME_UNSET) "longueur inconnue" else "pas de déplacement possible") + " ($kind)")
+                }
+            }
+
             override fun onTracksChanged(tracks: Tracks) {
                 if (Fallback.missesTracks(tracks)) toVlc()
             }
@@ -158,6 +168,9 @@ object Playback {
 
     /** −10 s / +10 s, everywhere (screen, notification, mini window). */
     const val SEEK_MS = 10_000L
+
+    /** A file of the phone (not a link). */
+    fun isLocal(item: MediaItem): Boolean = item.localConfiguration?.uri?.scheme in setOf("content", "file")
 
     fun isVideo(item: MediaItem): Boolean = item.mediaMetadata.extras?.getBoolean(VIDEO) == true
 
