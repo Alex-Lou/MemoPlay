@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.lumo.media.FilePicker
 import app.lumo.media.Folder
 import app.lumo.media.Library
 import app.lumo.media.Media
@@ -74,9 +75,12 @@ fun LibraryScreen(theme: String, onOpenPlayer: () -> Unit) {
     val permission = mediaPermission(video)
     var granted by remember(permission, resumed) { mutableStateOf(ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
-    // Any video or song of the phone, a USB key, a cloud drive… through Android's file picker.
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) { Playback.play(listOf(Opened.item(context, uri))); onOpenPlayer() }
+    // Any video or song of the phone: chosen in Fold-Up (our files app), Android's picker only without it.
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data ?: result.data?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+        if (result.resultCode == android.app.Activity.RESULT_OK && uri != null) {
+            Playback.play(listOf(Opened.item(context, uri, result.data?.type))); onOpenPlayer()
+        }
     }
 
     val media by produceState(emptyList<Media>(), tab, granted, resumed) {
@@ -100,7 +104,7 @@ fun LibraryScreen(theme: String, onOpenPlayer: () -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         if (open == null) {
             TopBar("Lumo", onBack = null) {
-                IconBtn(Icons.openFile, "Ouvrir un fichier", { pick.launch(arrayOf("video/*", "audio/*", "application/ogg", "application/x-mpegurl")) })
+                IconBtn(Icons.openFile, "Ouvrir un fichier", { pick.launch(FilePicker.intent(context)) })
                 ThemeToggle(theme)
                 IconBtn(Icons.more, "Réglages", { settingsOpen = true })
             }
