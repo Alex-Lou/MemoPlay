@@ -1,5 +1,6 @@
 package app.lumo.player
 
+import app.lumo.wu.WuJournal
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
@@ -58,7 +59,9 @@ object Playback {
             .build()
         exo.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                if (Fallback.needsVlc(error.errorCode)) toVlc()
+                val vlc = Fallback.needsVlc(error.errorCode)
+                WuJournal.warn(app, "Lecture : ${error.errorCodeName}" + if (vlc) ", passage à VLC" else "")
+                if (vlc) toVlc()
             }
 
             override fun onTracksChanged(tracks: Tracks) {
