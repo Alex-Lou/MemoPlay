@@ -68,7 +68,9 @@ fun LibraryScreen(theme: String, onOpenPlayer: () -> Unit) {
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
     var resumed by remember { mutableIntStateOf(0) }
     var settingsOpen by remember { mutableStateOf(false) }
-    if (settingsOpen) SettingsDialog { settingsOpen = false }
+    var updating by remember { mutableStateOf(false) }
+    if (settingsOpen) SettingsDialog(onUpdates = { settingsOpen = false; updating = true }) { settingsOpen = false }
+    if (updating) UpdateDialog { updating = false }
     LifecycleResumeEffect(Unit) { resumed++; onPauseOrDispose { } }
 
     val video = tab == 0

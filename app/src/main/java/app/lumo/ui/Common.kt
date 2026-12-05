@@ -1,6 +1,7 @@
 package app.lumo.ui
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
@@ -186,12 +187,7 @@ fun UpdatePill() {
     Row(
         Modifier.padding(start = 16.dp, top = 4.dp).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape)
             .clickable(role = Role.Button) {
-                // Through WuOS (it downloads, Android asks « Mettre à jour ? »); else the browser.
-                try {
-                    context.startActivity(Intent("app.wuos.action.UPDATE_APP").setPackage("app.wuos").putExtra("package", context.packageName))
-                } catch (_: ActivityNotFoundException) {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(UpdateCheck.APK_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
+                openUpdate(context)
             }
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -201,3 +197,64 @@ fun UpdatePill() {
     }
 }
 
+/** Through WuOS (it downloads, Android asks « Mettre à jour ? »); else the browser. */
+fun openUpdate(context: Context) {
+    try {
+        context.startActivity(Intent("app.wuos.action.UPDATE_Lumo").setPackage("app.wuos").putExtra("package", context.packageName))
+    } catch (_: ActivityNotFoundException) {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(UpdateCheck.APK_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+}
+
+private sealed interface Check {
+    data object Local : Check
+    data object Asking : Check
+    data object UpToDate : Check
+    data class Newer(val build: Int) : Check
+    data object Failed : Check
+}
+
+/** When the update does not come by itself: asks now, and updates from here (else downloads the latest anyway). */
+@Composable
+fun UpdateDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val c = LumoThemeTokens.colors
+    val mine = app.lumo.BuildConfig.BUILD_NUMBER
+    var tries by remember { mutableIntStateOf(0) }
+    var check by remember { mutableStateOf<Check>(if (mine <= 1) Check.Local else Check.Asking) }
+    LaunchedEffect(tries) {
+        if (check == Check.Local) return@LaunchedEffect
+        check = Check.Asking
+        val latest = UpdateCheck.latestBuild()
+        check = when {
+            latest == null -> Check.Failed
+            latest > mine -> Check.Newer(latest)
+            else -> Check.UpToDate
+        }
+    }
+    val text = when (val k = check) {
+        Check.Local -> "Build local : il ne cherche pas de mise à jour."
+        Check.Asking -> "Vérification…"
+        Check.UpToDate -> "Lumo est à jour (build $mine)."
+        is Check.Newer -> "Le build ${k.build} est disponible (tu as le build $mine)."
+        Check.Failed -> "Vérification impossible : pas de réponse en ligne. Réessaie, ou télécharge la dernière version quand même."
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = c.bg2,
+        title = { Text("Mise à jour", color = c.text, fontFamily = LumoThemeTokens.type.display, fontWeight = FontWeight.Bold) },
+        text = { Text(text, color = c.muted, fontFamily = Fonts.body) },
+        confirmButton = {
+            when (check) {
+                is Check.Newer -> TextButton(onClick = { openUpdate(context); onDismiss() }) { Text("Mettre à jour", color = c.primary, fontWeight = FontWeight.SemiBold) }
+                Check.Failed -> TextButton(onClick = { tries++ }) { Text("Réessayer", color = c.primary, fontWeight = FontWeight.SemiBold) }
+                else -> TextButton(onClick = onDismiss) { Text("OK", color = c.primary, fontWeight = FontWeight.SemiBold) }
+            }
+        },
+        dismissButton = when (check) {
+            Check.Failed -> ({ TextButton(onClick = { openUpdate(context); onDismiss() }) { Text("Télécharger la dernière version", color = c.muted) } })
+            is Check.Newer -> ({ TextButton(onClick = onDismiss) { Text("Plus tard", color = c.muted) } })
+            else -> null
+        },
+    )
+}

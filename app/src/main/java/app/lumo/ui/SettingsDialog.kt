@@ -33,7 +33,7 @@ private val CHOICES = listOf(
 
 /** Lumo's only setting: what a video does when the user leaves the app. */
 @Composable
-fun SettingsDialog(onDismiss: () -> Unit) {
+fun SettingsDialog(onUpdates: () -> Unit, onDismiss: () -> Unit) {
     val c = LumoThemeTokens.colors
     val settings by Prefs.settings.collectAsStateWithLifecycle()
     AlertDialog(
@@ -57,6 +57,12 @@ fun SettingsDialog(onDismiss: () -> Unit) {
                         }
                     }
                 }
+                Text(
+                    "Vérifier les mises à jour",
+                    color = c.primary, fontFamily = Fonts.body, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(12.dp))
+                        .clickable(role = Role.Button, onClick = onUpdates).padding(vertical = 10.dp),
+                )
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("OK", color = c.primary, fontWeight = FontWeight.SemiBold) } },
