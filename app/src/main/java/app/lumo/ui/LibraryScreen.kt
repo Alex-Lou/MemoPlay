@@ -108,7 +108,12 @@ fun LibraryScreen(theme: String, onOpenPlayer: () -> Unit) {
         else everything.orEmpty().filter { it.title.contains(query.trim(), ignoreCase = true) }.sortedBy { it.title.lowercase() }
     }
 
+    // A file opened from the search: the keyboard goes away with it.
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     fun play(items: List<Media>, index: Int) {
+        keyboard?.hide()
+        focus.clearFocus()
         Playback.play(items.map(Playback::itemOf), index)
         onOpenPlayer()
     }
