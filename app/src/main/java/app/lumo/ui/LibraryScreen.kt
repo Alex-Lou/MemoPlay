@@ -91,11 +91,21 @@ fun LibraryScreen(theme: String, onOpenPlayer: () -> Unit) {
     val folders = remember(media) { Library.folders(media) }
     val open = folders.firstOrNull { it.name == folder }
     BackHandler(enabled = folder != null) { folder = null }
-    var query by rememberSaveable(tab) { mutableStateOf("") }
+    // The search looks in the videos AND the music, from either tab (each kind only if Lumo may see it).
+    var query by rememberSaveable { mutableStateOf("") }
     val searching = query.isNotBlank()
-    val results = remember(media, query) {
+    fun allowed(v: Boolean) = ContextCompat.checkSelfPermission(context, mediaPermission(v)) == PackageManager.PERMISSION_GRANTED
+    val seesVideos = remember(granted, resumed) { allowed(true) }
+    val seesMusic = remember(granted, resumed) { allowed(false) }
+    // null while it is being read, so « Rien trouvé » never flashes before the list.
+    val everything by produceState<List<Media>?>(null, searching, seesVideos, seesMusic, resumed) {
+        value = if (!searching) null else withContext(Dispatchers.IO) {
+            (if (seesVideos) Library.read(context, true) else emptyList()) + (if (seesMusic) Library.read(context, false) else emptyList())
+        }
+    }
+    val results = remember(everything, query) {
         if (query.isBlank()) emptyList()
-        else media.filter { it.title.contains(query.trim(), ignoreCase = true) }.sortedBy { it.title.lowercase() }
+        else everything.orEmpty().filter { it.title.contains(query.trim(), ignoreCase = true) }.sortedBy { it.title.lowercase() }
     }
 
     fun play(items: List<Media>, index: Int) {
@@ -114,14 +124,21 @@ fun LibraryScreen(theme: String, onOpenPlayer: () -> Unit) {
         } else {
             TopBar(open.name, onBack = { folder = null })
         }
-        if (open == null && granted && tab != 2) SearchBar(query) { query = it }
+        if (open == null && tab != 2 && (seesVideos || seesMusic)) SearchBar(query) { query = it }
         Box(Modifier.weight(1f)) {
             when {
                 tab == 2 -> StreamsTab { url, title -> Prefs.rememberStream(url); Playback.play(listOf(Playback.item(url, title))); onOpenPlayer() }
-                searching -> if (results.isEmpty()) {
-                    Empty(if (video) Icons.video else Icons.music, "Rien trouvé", "Aucun titre ne contient « $query ».")
+                searching -> if (everything == null) Unit else if (results.isEmpty()) {
+                    Empty(Icons.search, "Rien trouvé", "Aucune vidéo ni musique ne contient « $query ».")
                 } else LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(results, key = { it.uri }) { m -> MediaRow(m) { play(results, results.indexOf(m)) } }
+                    items(results, key = { it.uri }) { m ->
+                        // It plays with the results of its kind, and the library behind the player is on its tab.
+                        MediaRow(m) {
+                            val same = results.filter { it.video == m.video }
+                            tab = if (m.video) 0 else 1; folder = null; query = ""
+                            play(same, same.indexOf(m))
+                        }
+                    }
                 }
                 !granted -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Empty(if (video) Icons.video else Icons.music, "Rien à montrer…", "Lumo a besoin de voir tes ${if (video) "vidéos" else "musiques"} pour les lister.")
@@ -146,13 +163,13 @@ private fun mediaPermission(video: Boolean): String = when {
     else -> Manifest.permission.READ_EXTERNAL_STORAGE
 }
 
-/** Filters the current tab's files by title; « ✕ » clears it. */
+/** Filters the videos and the music by title; « ✕ » clears it. */
 @Composable
 private fun SearchBar(query: String, onQuery: (String) -> Unit) {
     val c = LumoThemeTokens.colors
     OutlinedTextField(
         value = query, onValueChange = onQuery, singleLine = true,
-        placeholder = { Text("Chercher un titre", color = c.muted) },
+        placeholder = { Text("Chercher une vidéo ou une musique", color = c.muted) },
         leadingIcon = { Icon(Icons.search, null, tint = c.muted, modifier = Modifier.size(20.dp)) },
         trailingIcon = {
             if (query.isNotEmpty()) Text(
