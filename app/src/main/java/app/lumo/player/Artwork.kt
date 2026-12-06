@@ -38,11 +38,12 @@ class Artwork(context: Context) : BitmapLoader {
         if (uri.scheme == "content") worker.submit<Bitmap> { shade(uri) ?: throw IOException("Pas d'image pour ce fichier") }
         else web.loadBitmap(uri)
 
-    /** A song's picture is the player's background, still, when the settings say so; a video keeps its frame. */
+    /** A song's picture: its cover; without one (or when the settings say so), the player's background, still. A video keeps its frame. */
     private fun shade(uri: Uri): Bitmap? {
         val pic = picture(uri)
         val s = Prefs.settings.value
-        if (!s.shadeBackdrop || app.contentResolver.getType(uri)?.startsWith("video/") == true) return pic
+        if (app.contentResolver.getType(uri)?.startsWith("video/") == true) return pic
+        if (pic != null && !s.shadeBackdrop) return pic
         return runCatching { shadeStill(s, pic) }.getOrDefault(pic)
     }
 

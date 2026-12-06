@@ -114,7 +114,7 @@ fun SettingsScreen(onClose: () -> Unit) {
             }
 
             Section("Volet Android") {
-                Choices(listOf(false to "Pochette", true to "Fond du lecteur"), s.shadeBackdrop) { v -> Prefs.update { it.copy(shadeBackdrop = v) } }
+                Choices(listOf(false to "Pochette (sinon le fond)", true to "Fond du lecteur"), s.shadeBackdrop) { v -> Prefs.update { it.copy(shadeBackdrop = v) } }
                 Hint("Android dessine lui-même ce volet : l'image y reste fixe. Elle change au morceau suivant.")
             }
 

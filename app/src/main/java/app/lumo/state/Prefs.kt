@@ -15,7 +15,7 @@ data class Settings(
     /** Leaving Lumo during a video: [Leave.PIP] (mini window), [Leave.SOUND] or [Leave.PAUSE]. */
     val onLeave: String = Leave.PIP,
     /** The music player's background: [Backdrop.COVER], [Backdrop.SCENE], [Backdrop.SOUND] or [Backdrop.THEME]. */
-    val backdrop: String = Backdrop.COVER,
+    val backdrop: String = Backdrop.THEME,
     /** Its scene, when [backdrop] is [Backdrop.SCENE]: [Backdrop.JELLY] or [Backdrop.VORTEX]. */
     val scene: String = Backdrop.JELLY,
     /** How strong its lights are, 0.2 to 1. */
@@ -76,7 +76,7 @@ object Prefs {
             followWuos = p.getBoolean("followWuos", true),
             streams = p.getString("streams", "").orEmpty().split('\n').filter { it.isNotBlank() },
             onLeave = p.getString("onLeave", Leave.PIP).takeIf { it in Leave.ALL } ?: Leave.PIP,
-            backdrop = p.getString("backdrop", null).takeIf { it in Backdrop.ALL } ?: Backdrop.COVER,
+            backdrop = p.getString("backdrop", null).takeIf { it in Backdrop.ALL } ?: Backdrop.THEME,
             scene = p.getString("scene", null).takeIf { it in Backdrop.SCENES } ?: Backdrop.JELLY,
             intensity = p.getFloat("intensity", 0.7f).coerceIn(0.2f, 1f),
             speed = p.getFloat("speed", 1f).coerceIn(0.3f, 2f),

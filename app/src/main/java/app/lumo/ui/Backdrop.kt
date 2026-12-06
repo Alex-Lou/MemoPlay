@@ -145,15 +145,16 @@ fun DrawScope.drawBackdrop(s: Settings, tints: Tints, st: BackdropState) {
     val k = s.intensity
     val t = st.t
     when (s.backdrop) {
-        // Pochette and Thème: big slow sheets of light in its colours.
+        // Pochette and Thème: big slow sheets of light in its colours, which swell a little with the music.
         Backdrop.COVER, Backdrop.THEME -> {
             drawRect(tints.base)
             val add = !tints.light
             val cs = arrayOf(tints.a, tints.b, tints.c)
+            val lvl = st.shown
             for (i in 0 until 5) {
                 val sp = 0.11f + i * 0.037f
                 light(Offset(w * (0.5f + 0.48f * sin(t * sp + i * 1.7f)), h * (0.45f + 0.42f * cos(t * sp * 0.8f + i * 2.3f))),
-                    w * (0.75f + 0.2f * sin(t * 0.2f + i)), cs[i % 3], (if (add) 0.42f else 0.3f) * k, add)
+                    w * (0.75f + 0.2f * sin(t * 0.2f + i) + 0.12f * lvl), cs[i % 3], ((if (add) 0.42f else 0.3f) + 0.14f * lvl) * k, add)
             }
         }
         // Bouge avec le son: a halo that swells, rings on the beats, bars at the bottom.
@@ -257,8 +258,8 @@ fun MusicBackdrop(s: Settings, tints: Tints, playing: Boolean, modifier: Modifie
                 val dt = (now - last) / 1000f
                 if (dt >= 0.03f) {
                     last = now
-                    // In pause the scene keeps moving, slower; « Son » rests.
-                    val pace = (if (calm) 0.15f else s.speed) * (if (playing) 1f else 0.4f)
+                    // In pause, or nothing playing, the scene keeps moving, slow and calm; « Son » rests.
+                    val pace = (if (calm) 0.15f else s.speed) * (if (playing) 1f else 0.25f)
                     st.step(minOf(dt, 0.1f) * pace, Loudness.level, playing)
                     frame = now
                 }
