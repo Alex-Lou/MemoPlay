@@ -73,6 +73,9 @@ import app.lumo.state.Cover
 import app.lumo.state.Prefs
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.withFrameMillis
+import androidx.compose.foundation.Canvas
+import app.lumo.player.Loudness
+import kotlin.math.sin
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -177,8 +180,50 @@ private fun CoverArt(shape: String, cover: android.graphics.Bitmap?, grad: List<
             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(Icons.music, null, tint = c.primary, modifier = Modifier.size(icon.dp)) }
         }
     }
+    if (shape == Cover.NONE) return
+    // The pastille beats with the sound: up at once, down slowly. With libVLC (no level) it only breathes;
+    // in pause it settles; with Android's animations off it stays still.
+    var beat by remember { mutableFloatStateOf(0f) }
+    val beatOnScreen = rememberOnScreen()
+    val context = LocalContext.current
+    val still = remember { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    LaunchedEffect(playing, beatOnScreen, still) {
+        if (!beatOnScreen) return@LaunchedEffect
+        var last = 0L
+        var t = 0f
+        while (true) {
+            var settled = false
+            withFrameMillis { now ->
+                val dt = if (last == 0L) 0f else minOf(0.1f, (now - last) / 1000f)
+                last = now
+                t += dt
+                val lvl = Loudness.level
+                val target = when {
+                    !playing || still -> 0f
+                    lvl > 0.01f -> lvl.coerceIn(0f, 1f)
+                    else -> 0.15f * (0.5f + 0.5f * sin(t * 2.2f))
+                }
+                beat += (target - beat) * (if (target > beat) 0.55f else minOf(1f, dt * 3.5f))
+                settled = target == 0f && beat < 0.005f
+            }
+            if (settled) { beat = 0f; return@LaunchedEffect }
+        }
+    }
+    val swell = if (shape == Cover.VINYL) 0.03f else 0.07f
+    val glow = grad.first()
+    Box(contentAlignment = Alignment.Center) {
+        // A soft light behind it, brighter on each beat.
+        Canvas(Modifier.size(320.dp)) {
+            if (beat > 0.005f) drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = 0.5f * beat), Color.Transparent)), size.minDimension / 2)
+        }
+        Box(Modifier.graphicsLayer { val k = 1f + swell * beat; scaleX = k; scaleY = k }) { CoverShape(shape, grad, playing) { m, i -> Picture(m, i) } }
+    }
+}
+
+@Composable
+private fun CoverShape(shape: String, grad: List<Color>, playing: Boolean, Picture: @Composable (Modifier, Int) -> Unit) {
+    val c = LumoThemeTokens.colors
     when (shape) {
-        Cover.NONE -> {}
         Cover.VINYL -> {
             var angle by remember { mutableFloatStateOf(0f) }
             val onScreen = rememberOnScreen()
