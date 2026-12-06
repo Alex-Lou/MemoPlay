@@ -319,7 +319,7 @@ private fun Header(
 private fun Controls(s: PlayState, light: Boolean, grad: List<Color>, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Bar(s, light, grad.first())
-        Buttons(s, light, Modifier.padding(top = 8.dp), grad)
+        Buttons(s, light, Modifier.padding(top = 8.dp), grad, repeat = true)
         Spacer(Modifier.height(4.dp))
     }
 }
@@ -346,9 +346,11 @@ private fun ColumnScope.Bar(s: PlayState, light: Boolean, accent: Color = LumoTh
 
 /** ‹‹  −10 s  ⏯  +10 s  ›› */
 @Composable
-private fun Buttons(s: PlayState, light: Boolean, modifier: Modifier = Modifier, grad: List<Color> = LumoThemeTokens.colors.grad) {
+private fun Buttons(s: PlayState, light: Boolean, modifier: Modifier = Modifier, grad: List<Color> = LumoThemeTokens.colors.grad, repeat: Boolean = false) {
     val c = LumoThemeTokens.colors
     val ink = if (light) Color.White else c.text
+    val context = LocalContext.current
+    val mode by Playback.repeat.collectAsStateWithLifecycle()
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
         IconBtn(Icons.prev, "Précédent", { Playback.previous() }, tint = ink)
         if (!s.live) IconBtn(Icons.back10, "Reculer de 10 secondes", { Playback.player.seekBack() }, tint = ink)
@@ -362,6 +364,16 @@ private fun Buttons(s: PlayState, light: Boolean, modifier: Modifier = Modifier,
         }
         if (!s.live) IconBtn(Icons.fwd10, "Avancer de 10 secondes", { Playback.player.seekForward() }, tint = ink)
         IconBtn(Icons.next, "Suivant", { Playback.next() }, tint = ink, enabled = s.hasNext)
+        if (repeat && !s.live) IconBtn(
+            when (mode) { Playback.Repeat.OFF -> Icons.repeatOff; Playback.Repeat.ONCE -> Icons.repeatOnce; Playback.Repeat.LOOP -> Icons.repeatLoop },
+            when (mode) { Playback.Repeat.OFF -> "Lecture simple"; Playback.Repeat.ONCE -> "Répéter une fois"; Playback.Repeat.LOOP -> "En boucle" },
+            {
+                val now = Playback.nextRepeat()
+                val said = when (now) { Playback.Repeat.OFF -> "Lecture simple"; Playback.Repeat.ONCE -> "Ce morceau encore une fois"; Playback.Repeat.LOOP -> "Ce morceau en boucle" }
+                android.widget.Toast.makeText(context, said, android.widget.Toast.LENGTH_SHORT).show()
+            },
+            tint = if (mode == Playback.Repeat.OFF) ink.copy(alpha = 0.6f) else grad.first(),
+        )
     }
 }
 

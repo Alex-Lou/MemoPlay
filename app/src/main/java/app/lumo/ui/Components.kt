@@ -100,6 +100,13 @@ object Icons {
     val play = line("M7 4.5v15l12.5-7.5z")
     val pause = line("M8 5v14M16 5v14", width = 3f)
     val next = line("M6 5v14l10-7z", "M18 5v14")
+    // Repeat, drawn for Lumo: a straight way on (simple), a loop with a 1 (once), a loop with ∞ (loop).
+    val repeatOff = line("M3 12h14", "m13 8 4 4-4 4", "M21 7v10")
+    private const val LOOP_TOP = "M6 9.5V9a3 3 0 0 1 3-3h10"
+    private const val LOOP_BOTTOM = "M18 14.5v.5a3 3 0 0 1-3 3H5"
+    val repeatOnce = line(LOOP_TOP, "m16 3 3 3-3 3", LOOP_BOTTOM, "m8 21-3-3 3-3", "M11 11l1.5-1.2V15")
+    val repeatLoop = line(LOOP_TOP, "m16 3 3 3-3 3", LOOP_BOTTOM, "m8 21-3-3 3-3",
+        "M12 12c-.9-1-1.6-1.5-2.3-1.5a1.5 1.5 0 0 0 0 3c.7 0 1.4-.5 2.3-1.5s1.6-1.5 2.3-1.5a1.5 1.5 0 0 1 0 3c-.7 0-1.4-.5-2.3-1.5z", width = 1.8f)
     val prev = line("M18 5v14L8 12z", "M6 5v14")
     val back10 = line("M4 12a8 8 0 1 0 2.4-5.7", "M4 4v4h4", "M10.5 10v5M13.5 10h1.5a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1.5")
     val fwd10 = line("M20 12a8 8 0 1 1-2.4-5.7", "M20 4v4h-4", "M9 10v5M12 10h1.5a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H12")

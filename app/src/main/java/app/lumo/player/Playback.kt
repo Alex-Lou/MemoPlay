@@ -40,6 +40,20 @@ object Playback {
     private val _engine = MutableStateFlow(Engine.MEDIA3)
     val engine: StateFlow<Engine> = _engine.asStateFlow()
 
+    /** Lecture simple, the song once more, or the song in a loop (for this listening, not kept). */
+    enum class Repeat { OFF, ONCE, LOOP }
+    private val _repeat = MutableStateFlow(Repeat.OFF)
+    val repeat: StateFlow<Repeat> = _repeat.asStateFlow()
+
+    /** OFF → ONCE → LOOP → OFF. */
+    fun nextRepeat(): Repeat = setRepeat(Repeat.entries[(_repeat.value.ordinal + 1) % Repeat.entries.size])
+
+    private fun setRepeat(r: Repeat): Repeat {
+        _repeat.value = r
+        if (ready) exo.repeatMode = if (r == Repeat.OFF) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
+        return r
+    }
+
     /** The player in use now. */
     val player: Player get() = if (_engine.value == Engine.VLC) vlc ?: exo else exo
 
@@ -86,7 +100,13 @@ object Playback {
             override fun onTracksChanged(tracks: Tracks) {
                 if (Fallback.missesTracks(tracks)) toVlc()
             }
+
+            // « Une fois »: the song has started again, so the next end goes on to the following one.
+            override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && _repeat.value == Repeat.ONCE) setRepeat(Repeat.OFF)
+            }
         })
+        exo.repeatMode = if (_repeat.value == Repeat.OFF) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
     }
 
     /** Plays [items] from [index] (a folder, or one file or link). */
@@ -138,6 +158,13 @@ object Playback {
 
     /** libVLC finished its item: the folder goes on with Media3. */
     private fun nextAfterVlc() {
+        // Repeated: libVLC plays the same song again from the start.
+        if (_repeat.value != Repeat.OFF) {
+            val item = exo.currentMediaItem ?: return
+            if (_repeat.value == Repeat.ONCE) setRepeat(Repeat.OFF)
+            vlc?.open(item, 0, isVideo(item))
+            return
+        }
         if (!exo.hasNextMediaItem()) return
         toMedia3()
         exo.seekToNextMediaItem()
