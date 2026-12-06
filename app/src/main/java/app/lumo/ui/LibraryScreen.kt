@@ -62,15 +62,11 @@ private val TABS = listOf(Tab("Vidéos", Icons.video), Tab("Musique", Icons.musi
 
 /** The videos and the music of the phone, by folder, and the links to play. */
 @Composable
-fun LibraryScreen(theme: String, onOpenPlayer: () -> Unit) {
+fun LibraryScreen(theme: String, onOpenPlayer: () -> Unit, onSettings: () -> Unit) {
     val context = LocalContext.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
     var resumed by remember { mutableIntStateOf(0) }
-    var settingsOpen by remember { mutableStateOf(false) }
-    var updating by remember { mutableStateOf(false) }
-    if (settingsOpen) SettingsDialog(onUpdates = { settingsOpen = false; updating = true }) { settingsOpen = false }
-    if (updating) UpdateDialog { updating = false }
     LifecycleResumeEffect(Unit) { resumed++; onPauseOrDispose { } }
 
     val video = tab == 0
@@ -123,11 +119,11 @@ fun LibraryScreen(theme: String, onOpenPlayer: () -> Unit) {
             TopBar("Lumo", onBack = null) {
                 IconBtn(Icons.openFile, "Ouvrir un fichier", { pick.launch(FilePicker.intent(context)) })
                 ThemeToggle(theme)
-                IconBtn(Icons.more, "Réglages", { settingsOpen = true })
+                IconBtn(Icons.more, "Réglages", onSettings)
             }
             UpdatePill()
         } else {
-            TopBar(open.name, onBack = { folder = null })
+            TopBar(open.name, onBack = { folder = null }) { IconBtn(Icons.more, "Réglages", onSettings) }
         }
         if (open == null && tab != 2 && (seesVideos || seesMusic)) SearchBar(query) { query = it }
         Box(Modifier.weight(1f)) {

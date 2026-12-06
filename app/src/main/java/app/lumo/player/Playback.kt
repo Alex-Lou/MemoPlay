@@ -49,7 +49,16 @@ object Playback {
         if (ready) return
         ready = true
         app = context.applicationContext
-        exo = ExoPlayer.Builder(app)
+        // The sound passes by Loudness on its way (a copy): « Bouge avec le son » follows the music.
+        val renderers = object : androidx.media3.exoplayer.DefaultRenderersFactory(app) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean) =
+                androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(androidx.media3.exoplayer.audio.TeeAudioProcessor(Loudness)))
+                    .build()
+        }
+        exo = ExoPlayer.Builder(app, renderers)
             // MP3s told their real length (a mix's header often says only its first track's).
             .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(app, Mp3Lengths(app)))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)

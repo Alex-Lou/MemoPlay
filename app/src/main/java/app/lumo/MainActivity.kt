@@ -34,12 +34,14 @@ import app.lumo.ui.AppBackground
 import app.lumo.ui.LibraryScreen
 import app.lumo.ui.LumoTheme
 import app.lumo.ui.PlayerScreen
+import app.lumo.ui.SettingsScreen
 import app.lumo.wu.WuLook
 import com.google.common.util.concurrent.ListenableFuture
 
 class MainActivity : ComponentActivity() {
     /** The player screen is open (else the library). */
     private var playerOpen by mutableStateOf(false)
+    private var settingsOpen by mutableStateOf(false)
     private var inPip by mutableStateOf(false)
 
     /** Connects to [PlaybackService]: it starts and keeps the media session (notification, background). */
@@ -60,7 +62,7 @@ class MainActivity : ComponentActivity() {
                 AppBackground {
                     // The library stays underneath (its tab, folder and scroll are kept); the player slides up over it.
                     Box(if (playerOpen) Modifier.clearAndSetSemantics { } else Modifier) {
-                        LibraryScreen(theme = settings.theme, onOpenPlayer = { playerOpen = true })
+                        LibraryScreen(theme = settings.theme, onOpenPlayer = { playerOpen = true }, onSettings = { settingsOpen = true })
                     }
                     AnimatedVisibility(
                         playerOpen,
@@ -75,8 +77,17 @@ class MainActivity : ComponentActivity() {
                                 onPip = mini::enter,
                                 onVideo = ::onVideo,
                                 onPictureBounds = { mini.bounds = it },
+                                onSettings = { settingsOpen = true },
                             )
                         }
+                    }
+                    // The settings, from the ⋮ of every screen, over everything.
+                    AnimatedVisibility(
+                        settingsOpen,
+                        enter = slideInVertically(tween(300)) { it / 6 } + fadeIn(tween(220)),
+                        exit = slideOutVertically(tween(240)) { it / 6 } + fadeOut(tween(180)),
+                    ) {
+                        AppBackground { SettingsScreen { settingsOpen = false } }
                     }
                 }
             }

@@ -69,6 +69,14 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import app.lumo.media.Library
 import app.lumo.player.Playback
+import app.lumo.state.Cover
+import app.lumo.state.Prefs
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import kotlinx.coroutines.delay
 import org.videolan.libvlc.util.VLCVideoLayout
 
@@ -84,6 +92,7 @@ fun PlayerScreen(
     onPip: () -> Unit,
     onVideo: (video: Boolean, playing: Boolean) -> Unit,
     onPictureBounds: (android.graphics.Rect) -> Unit,
+    onSettings: () -> Unit,
 ) {
     val s = rememberPlayState()
     val engine by Playback.engine.collectAsStateWithLifecycle()
@@ -122,37 +131,94 @@ fun PlayerScreen(
                         .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false); touched++ } }
                         .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Black.copy(alpha = 0.3f), Color.Black.copy(alpha = 0.65f)))),
                 ) {
-                    Header(s, onClose, onPip, light = true, Modifier.align(Alignment.TopCenter), onTurn = { turned = !wide; controls = true })
+                    Header(s, onClose, onPip, light = true, Modifier.align(Alignment.TopCenter), onTurn = { turned = !wide; controls = true }, onSettings = onSettings)
                     VideoControls(s)
                 }
             }
         }
     } else {
+        // The music: its background moving behind (as chosen in the settings), its cover, its buttons.
         val c = LumoThemeTokens.colors
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Header(s, onClose, onPip = null, light = false)
-            Spacer(Modifier.weight(1f))
+        val look by Prefs.settings.collectAsStateWithLifecycle()
+        val cover = rememberCover(s.uri)
+        val tints = remember(cover, look.backdrop, c) { backdropTints(look, c, cover) }
+        val light = inkLight(look, c)
+        val grad = if (look.coverButtons) listOf(tints.a, tints.b, tints.c) else c.grad
+        Box(Modifier.fillMaxSize()) {
+            MusicBackdrop(look, tints, s.playing, Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(veilColour(look, c).copy(alpha = look.veil)))
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Header(s, onClose, onPip = null, light = light, titled = false, onSettings = onSettings)
+                Spacer(Modifier.weight(1f))
+                CoverArt(look.cover, cover, grad, s.playing)
+                Text(
+                    s.title.orEmpty(), color = if (light) Color.White else c.text, fontFamily = LumoThemeTokens.type.display, fontWeight = FontWeight.Bold,
+                    fontSize = if (look.cover == Cover.NONE) 30.sp else 24.sp,
+                    textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 28.dp),
+                )
+                s.subtitle?.let { Text(it, color = if (light) Color.White.copy(alpha = 0.75f) else c.muted, fontFamily = Fonts.body, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp)) }
+                Spacer(Modifier.weight(1f))
+                Controls(s, light = light, grad = grad, modifier = Modifier.navigationBarsPadding().padding(bottom = 16.dp))
+            }
+        }
+    }
+}
+
+/** The cover: a disc or a square in a ring of the buttons' colours, a vinyl turning while it plays, or none. */
+@Composable
+private fun CoverArt(shape: String, cover: android.graphics.Bitmap?, grad: List<Color>, playing: Boolean) {
+    val c = LumoThemeTokens.colors
+    @Composable
+    fun Picture(modifier: Modifier, icon: Int) {
+        // Crossfade: the cover shows up softly once it is read.
+        Crossfade(cover, modifier, label = "cover") { bmp ->
+            if (bmp != null) Image(bmp.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(Icons.music, null, tint = c.primary, modifier = Modifier.size(icon.dp)) }
+        }
+    }
+    when (shape) {
+        Cover.NONE -> {}
+        Cover.VINYL -> {
+            var angle by remember { mutableFloatStateOf(0f) }
+            val onScreen = rememberOnScreen()
+            LaunchedEffect(playing, onScreen) {
+                if (!playing || !onScreen) return@LaunchedEffect
+                var last = 0L
+                while (true) withFrameMillis { now -> if (last != 0L) angle = (angle + (now - last) * 0.04f) % 360f; last = now }
+            }
             Box(
-                Modifier.size(240.dp).clip(CircleShape).background(Brush.linearGradient(c.grad)),
+                Modifier.size(262.dp).graphicsLayer { rotationZ = angle }.clip(CircleShape).background(Color(0xFF0B0B0D))
+                    .drawBehind {
+                        // The grooves: fine rings, a light catching them on one side.
+                        val step = 5.dp.toPx()
+                        var r = size.minDimension / 2 - 4.dp.toPx()
+                        while (r > 66.dp.toPx()) { drawCircle(Color.White.copy(alpha = 0.05f), r, style = Stroke(0.8.dp.toPx())); r -= step }
+                        drawCircle(Brush.sweepGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.10f), Color.Transparent, Color.White.copy(alpha = 0.06f), Color.Transparent)))
+                    },
                 contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.size(232.dp).clip(CircleShape).background(c.bg.copy(alpha = 0.82f)), contentAlignment = Alignment.Center) {
-                    val cover = rememberCover(s.uri)
-                    // Crossfade: the cover shows up softly once it is read.
-                    Crossfade(cover, label = "cover") { bmp ->
-                        if (bmp != null) Image(bmp.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                        else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(Icons.music, null, tint = c.primary, modifier = Modifier.size(84.dp)) }
-                    }
+                Box(Modifier.size(122.dp).clip(CircleShape).background(Brush.linearGradient(grad)), contentAlignment = Alignment.Center) {
+                    Picture(Modifier.size(114.dp).clip(CircleShape), 44)
                 }
+                Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFF0B0B0D)))
             }
-            Text(
-                s.title.orEmpty(), color = c.text, fontFamily = LumoThemeTokens.type.display, fontWeight = FontWeight.Bold, fontSize = 24.sp,
-                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 28.dp),
-            )
-            s.subtitle?.let { Text(it, color = c.muted, fontFamily = Fonts.body, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp)) }
-            Spacer(Modifier.weight(1f))
-            Controls(s, light = false, Modifier.navigationBarsPadding().padding(bottom = 16.dp))
+        }
+        Cover.SQUARE -> Box(
+            Modifier.size(240.dp).clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(grad)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(232.dp).clip(RoundedCornerShape(22.dp)).background(c.bg.copy(alpha = 0.82f)), contentAlignment = Alignment.Center) {
+                Picture(Modifier.fillMaxSize(), 84)
+            }
+        }
+        else -> Box(
+            Modifier.size(240.dp).clip(CircleShape).background(Brush.linearGradient(grad)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(232.dp).clip(CircleShape).background(c.bg.copy(alpha = 0.82f)), contentAlignment = Alignment.Center) {
+                Picture(Modifier.fillMaxSize(), 84)
+            }
         }
     }
 }
@@ -185,26 +251,30 @@ private fun VideoSurface(engine: Playback.Engine, modifier: Modifier) {
 }
 
 @Composable
-private fun Header(s: PlayState, onClose: () -> Unit, onPip: (() -> Unit)?, light: Boolean, modifier: Modifier = Modifier, onTurn: (() -> Unit)? = null) {
+private fun Header(
+    s: PlayState, onClose: () -> Unit, onPip: (() -> Unit)?, light: Boolean, modifier: Modifier = Modifier, onTurn: (() -> Unit)? = null,
+    titled: Boolean = light, onSettings: () -> Unit,
+) {
     val c = LumoThemeTokens.colors
     val ink = if (light) Color.White else c.text
     Row(modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconBtn(Icons.back, "Retour à la bibliothèque", onClose, tint = ink)
         Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-            if (light) Text(s.title.orEmpty(), color = ink, fontFamily = Fonts.body, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (titled) Text(s.title.orEmpty(), color = ink, fontFamily = Fonts.body, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // Honest about the engine: libVLC took over for this file.
             if (s.vlc) Text("Lu par libVLC", color = if (light) Color.White.copy(alpha = 0.7f) else c.muted, fontFamily = Fonts.body, fontSize = 12.sp)
         }
         if (onTurn != null) IconBtn(Icons.turn, "Tourner l'écran", onTurn, tint = ink)
         if (onPip != null) IconBtn(Icons.pip, "Mini fenêtre", onPip, tint = ink)
+        IconBtn(Icons.more, "Réglages", onSettings, tint = ink)
     }
 }
 
 @Composable
-private fun Controls(s: PlayState, light: Boolean, modifier: Modifier = Modifier) {
+private fun Controls(s: PlayState, light: Boolean, grad: List<Color>, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        Bar(s, light)
-        Buttons(s, light, Modifier.padding(top = 8.dp))
+        Bar(s, light, grad.first())
+        Buttons(s, light, Modifier.padding(top = 8.dp), grad)
         Spacer(Modifier.height(4.dp))
     }
 }
@@ -222,26 +292,29 @@ private fun VideoControls(s: PlayState, modifier: Modifier = Modifier) {
 
 /** The error, then the bar with the times, or « En direct ». */
 @Composable
-private fun ColumnScope.Bar(s: PlayState, light: Boolean) {
+private fun ColumnScope.Bar(s: PlayState, light: Boolean, accent: Color = LumoThemeTokens.colors.primary) {
     val c = LumoThemeTokens.colors
     val soft = if (light) Color.White.copy(alpha = 0.75f) else c.muted
     s.error?.let { Text(it, color = c.danger, fontFamily = Fonts.body, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp)) }
-    if (s.live) LivePill(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp)) else SeekBar(s, soft)
+    if (s.live) LivePill(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp)) else SeekBar(s, soft, accent)
 }
 
 /** ‹‹  −10 s  ⏯  +10 s  ›› */
 @Composable
-private fun Buttons(s: PlayState, light: Boolean, modifier: Modifier = Modifier) {
+private fun Buttons(s: PlayState, light: Boolean, modifier: Modifier = Modifier, grad: List<Color> = LumoThemeTokens.colors.grad) {
     val c = LumoThemeTokens.colors
     val ink = if (light) Color.White else c.text
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
         IconBtn(Icons.prev, "Précédent", { Playback.previous() }, tint = ink)
         if (!s.live) IconBtn(Icons.back10, "Reculer de 10 secondes", { Playback.player.seekBack() }, tint = ink)
         Box(
-            Modifier.size(68.dp).clip(CircleShape).background(Brush.linearGradient(c.grad))
+            Modifier.size(68.dp).clip(CircleShape).background(Brush.linearGradient(grad))
                 .clickable(onClickLabel = if (s.playing) "Pause" else "Lecture") { Playback.player.run { if (s.playing) pause() else play() } },
             contentAlignment = Alignment.Center,
-        ) { Icon(if (s.playing) Icons.pause else Icons.play, null, tint = c.onPrimary, modifier = Modifier.size(30.dp)) }
+        ) {
+            val on = if (grad == c.grad) c.onPrimary else if (grad.first().luminance() > 0.45f) Color(0xFF14101C) else Color.White
+            Icon(if (s.playing) Icons.pause else Icons.play, null, tint = on, modifier = Modifier.size(30.dp))
+        }
         if (!s.live) IconBtn(Icons.fwd10, "Avancer de 10 secondes", { Playback.player.seekForward() }, tint = ink)
         IconBtn(Icons.next, "Suivant", { Playback.next() }, tint = ink, enabled = s.hasNext)
     }
@@ -249,7 +322,7 @@ private fun Buttons(s: PlayState, light: Boolean, modifier: Modifier = Modifier)
 
 /** The bar: while dragging it follows the finger; the player seeks when it is let go. */
 @Composable
-private fun SeekBar(s: PlayState, soft: Color) {
+private fun SeekBar(s: PlayState, soft: Color, accent: Color) {
     val c = LumoThemeTokens.colors
     var dragging by remember { mutableStateOf(false) }
     var drag by remember { mutableFloatStateOf(0f) }
@@ -260,7 +333,7 @@ private fun SeekBar(s: PlayState, soft: Color) {
         onValueChange = { dragging = true; drag = it },
         onValueChangeFinished = { Playback.player.seekTo((drag * s.durationMs).toLong()); dragging = false },
         enabled = known,
-        colors = SliderDefaults.colors(thumbColor = c.primary, activeTrackColor = c.primary, inactiveTrackColor = soft.copy(alpha = 0.3f)),
+        colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent, inactiveTrackColor = soft.copy(alpha = 0.3f)),
     )
     Row(Modifier.fillMaxWidth()) {
         Text(Library.duration(if (dragging) (drag * s.durationMs).toLong() else s.positionMs).ifEmpty { "0:00" }, color = soft, fontFamily = Fonts.grotesk, fontSize = 12.sp)

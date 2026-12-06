@@ -11,6 +11,8 @@ import androidx.annotation.OptIn
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
+import app.lumo.state.Prefs
+import app.lumo.ui.shadeStill
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import java.io.IOException
@@ -33,8 +35,16 @@ class Artwork(context: Context) : BitmapLoader {
     override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> = web.decodeBitmap(data)
 
     override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> =
-        if (uri.scheme == "content") worker.submit<Bitmap> { picture(uri) ?: throw IOException("Pas d'image pour ce fichier") }
+        if (uri.scheme == "content") worker.submit<Bitmap> { shade(uri) ?: throw IOException("Pas d'image pour ce fichier") }
         else web.loadBitmap(uri)
+
+    /** A song's picture is the player's background, still, when the settings say so; a video keeps its frame. */
+    private fun shade(uri: Uri): Bitmap? {
+        val pic = picture(uri)
+        val s = Prefs.settings.value
+        if (!s.shadeBackdrop || app.contentResolver.getType(uri)?.startsWith("video/") == true) return pic
+        return runCatching { shadeStill(s, pic) }.getOrDefault(pic)
+    }
 
     private fun picture(uri: Uri): Bitmap? {
         if (Build.VERSION.SDK_INT >= 29) runCatching { return app.contentResolver.loadThumbnail(uri, Size(512, 512), null) }
