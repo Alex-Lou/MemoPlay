@@ -16,6 +16,9 @@ import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import android.os.Bundle
 import app.lumo.MainActivity
 import app.lumo.R
 import app.lumo.state.Prefs
@@ -80,7 +83,11 @@ class PlaybackService : MediaSessionService() {
         session = MediaSession.Builder(this, Playback.player)
             .setSessionActivity(open)
             .setBitmapLoader(CacheBitmapLoader(art))
-            .setCustomLayout(listOf(button("Reculer de 10 secondes", R.drawable.ic_act_back10, Player.COMMAND_SEEK_BACK), button("Avancer de 10 secondes", R.drawable.ic_act_fwd10, Player.COMMAND_SEEK_FORWARD)))
+            .setCustomLayout(listOf(
+                button(ShadeButtons.BACK, R.drawable.ic_act_back10, Player.COMMAND_SEEK_BACK),
+                button(ShadeButtons.FORWARD, R.drawable.ic_act_fwd10, Player.COMMAND_SEEK_FORWARD),
+                CommandButton.Builder().setDisplayName(ShadeButtons.CLOSE).setIconResId(R.drawable.ic_act_close).setSessionCommand(closeCommand).build(),
+            ))
             .setCallback(callback)
             .build()
             .also { Playback.session = it }
@@ -91,11 +98,25 @@ class PlaybackService : MediaSessionService() {
     private fun button(name: String, icon: Int, command: Int) =
         CommandButton.Builder().setDisplayName(name).setIconResId(icon).setPlayerCommand(command).build()
 
+    private val closeCommand = SessionCommand(ShadeButtons.CLOSE_ACTION, Bundle.EMPTY)
+
+    private fun sessionCommands() =
+        MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(closeCommand).build()
+
     private val callback = object : MediaSession.Callback {
         // Android's controls (they go through Media3's notification controller): only the useful buttons.
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
             if (!session.isMediaNotificationController(controller)) return super.onConnect(session, controller)
-            return MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailablePlayerCommands(shadeCommands()).build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(sessionCommands())
+                .setAvailablePlayerCommands(shadeCommands())
+                .build()
+        }
+
+        override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
+            if (customCommand.customAction != ShadeButtons.CLOSE_ACTION) return super.onCustomCommand(session, controller, customCommand, args)
+            close()
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
 
         // Play reached an empty player (Lumo had been closed by Android): the saved queue, where it was.
@@ -135,7 +156,7 @@ class PlaybackService : MediaSessionService() {
     private fun updateButtons() {
         val s = session ?: return
         val controller = s.mediaNotificationControllerInfo ?: return
-        s.setAvailableCommands(controller, MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS, shadeCommands())
+        s.setAvailableCommands(controller, sessionCommands(), shadeCommands())
     }
 
     private fun save() {
@@ -161,11 +182,19 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
-    /** Swiped away from the recent apps while nothing plays: stop for good. */
-    override fun onTaskRemoved(rootIntent: Intent?) {
-        val p = session?.player
-        if (p == null || !p.playWhenReady || p.mediaItemCount == 0 || p.playbackState == Player.STATE_IDLE) stopForGood()
+    /** « Fermer » (✕): the queue is kept for « reprendre », then everything stops and the notification goes. */
+    private fun close() {
+        stopForGood()
+        Playback.exo.clearMediaItems()
+        session?.release()
+        session = null
+        Playback.session = null
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        NotificationManagerCompat.from(this).cancel(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID)
     }
+
+    /** Swiped away from the recent apps: stop for good, even while playing (no « continuer en fond » setting exists). */
+    override fun onTaskRemoved(rootIntent: Intent?) = close()
 
     override fun onDestroy() {
         main.removeCallbacks(watch)

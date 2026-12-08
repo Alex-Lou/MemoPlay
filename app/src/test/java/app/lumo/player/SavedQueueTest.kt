@@ -77,4 +77,8 @@ class ShadeButtonsTest {
         // One song alone: neither.
         assertEquals(prev + next, ShadeButtons.hidden(hasPrevious = false, hasNext = false))
     }
+
+    @Test fun closeIsAlwaysTheLastButton() {
+        assertEquals("Fermer", ShadeButtons.labels().last())
+    }
 }
