@@ -22,12 +22,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import app.lumo.media.Opened
 import app.lumo.player.Playback
 import app.lumo.player.PlaybackService
+import app.lumo.player.ShadeButtons
 import app.lumo.state.Leave
 import app.lumo.state.Prefs
 import app.lumo.ui.AppBackground
@@ -144,7 +147,16 @@ class MainActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPip = isInPictureInPictureMode
-        // The mini window closed by a swipe: the sound goes on (the notification controls it).
+        // The mini window's ✕ (or a swipe): the window leaves without Lumo coming back to the screen
+        // (not even STARTED). Same as the notification's « Fermer »: all stops, the service ends.
+        if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) closePlayback()
+    }
+
+    /** « Fermer », asked from the screen side: the service's own close command. */
+    private fun closePlayback() {
+        val c = controller?.takeIf { it.isDone }?.let { runCatching { it.get() }.getOrNull() }
+        if (c != null) c.sendCustomCommand(SessionCommand(ShadeButtons.CLOSE_ACTION, Bundle.EMPTY), Bundle.EMPTY)
+        else Playback.stopForGood()
     }
 
     override fun onStart() {

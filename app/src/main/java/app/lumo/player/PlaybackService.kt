@@ -106,7 +106,10 @@ class PlaybackService : MediaSessionService() {
     private val callback = object : MediaSession.Callback {
         // Android's controls (they go through Media3's notification controller): only the useful buttons.
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-            if (!session.isMediaNotificationController(controller)) return super.onConnect(session, controller)
+            // Lumo's own screen may send « Fermer » too (the mini window's ✕).
+            if (!session.isMediaNotificationController(controller)) return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(sessionCommands())
+                .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(sessionCommands())
                 .setAvailablePlayerCommands(shadeCommands())
