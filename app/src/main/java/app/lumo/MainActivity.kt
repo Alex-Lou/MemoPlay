@@ -39,6 +39,11 @@ import app.lumo.wu.WuLook
 import com.google.common.util.concurrent.ListenableFuture
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        /** From Android's media controls (notification, card): Lumo on « Lecture en cours ». */
+        const val ACTION_NOW_PLAYING = "app.lumo.action.NOW_PLAYING"
+    }
+
     /** The player screen is open (else the library). */
     private var playerOpen by mutableStateOf(false)
     private var settingsOpen by mutableStateOf(false)
@@ -99,8 +104,13 @@ class MainActivity : ComponentActivity() {
         openFrom(intent)
     }
 
-    /** « Ouvrir avec Lumo » from another app (Fold-Up, a browser…): play it right away. */
+    /** « Ouvrir avec Lumo » from another app (Fold-Up, a browser…): play it right away. Android's media controls: the player screen. */
     private fun openFrom(intent: Intent?) {
+        if (intent?.action == ACTION_NOW_PLAYING) {
+            settingsOpen = false
+            playerOpen = Playback.player.currentMediaItem != null
+            return
+        }
         if (intent?.action != Intent.ACTION_VIEW) return
         val uri = intent.data ?: return
         Playback.play(listOf(Opened.item(this, uri, intent.type)))
@@ -139,12 +149,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        Playback.appVisible = true
         Playback.vlc?.showPicture(true)
     }
 
     /** Leaving without a mini window: a video pauses if so chosen, else its sound goes on; music always goes on. */
     override fun onStop() {
         super.onStop()
+        Playback.appVisible = false
         if (isInPictureInPictureMode) return
         if (Playback.hasVideo() && Prefs.settings.value.onLeave == Leave.PAUSE) Playback.player.pause()
         Playback.vlc?.showPicture(false)

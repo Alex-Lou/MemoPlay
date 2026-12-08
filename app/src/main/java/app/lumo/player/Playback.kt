@@ -89,6 +89,8 @@ object Playback {
 
             // A file of the phone whose length or moving Media3 can't find: to the Journal, with its kind only.
             override fun onPlaybackStateChanged(state: Int) {
+                // The end of the queue: stopped for good (Android's media controls go away), back at the last item's start.
+                if (state == Player.STATE_ENDED) { stopForGood(fromStart = true); return }
                 val item = exo.currentMediaItem ?: return
                 if (state != Player.STATE_READY || !isLocal(item)) return
                 if (exo.duration == C.TIME_UNSET || !exo.isCurrentMediaItemSeekable) {
@@ -165,10 +167,48 @@ object Playback {
             vlc?.open(item, 0, isVideo(item))
             return
         }
-        if (!exo.hasNextMediaItem()) return
+        if (!exo.hasNextMediaItem()) { stopForGood(fromStart = true); return }
         toMedia3()
         exo.seekToNextMediaItem()
         startCurrent()
+    }
+
+    /** Lumo's screens are visible (set by the activity): a pause there is not left behind. */
+    var appVisible = false
+
+    /**
+     * Playback is over (end of the queue, a long pause, Lumo swiped away): the
+     * player stops, so Android's media controls go away instead of staying as a
+     * dead card. The queue stays, and [resume] starts it again.
+     */
+    fun stopForGood(fromStart: Boolean = false) {
+        if (!ready) return
+        val at = if (fromStart) 0L else player.currentPosition.coerceAtLeast(0)
+        toMedia3()
+        exo.pause()
+        exo.stop()
+        if (exo.mediaItemCount > 0) exo.seekTo(exo.currentMediaItemIndex, at)
+    }
+
+    /** « Lecture »: goes on, or starts again a queue that was stopped ([stopForGood], an error). */
+    fun resume() {
+        if (_engine.value == Engine.MEDIA3 && exo.playbackState == Player.STATE_IDLE && exo.mediaItemCount > 0) startCurrent()
+        else player.play()
+    }
+
+    /** What plays now, to keep ([SavedQueue]); null when nothing. */
+    fun saved(): SavedQueue? {
+        if (!ready) return null
+        val items = (0 until exo.mediaItemCount).map { i ->
+            val item = exo.getMediaItemAt(i)
+            SavedItem(
+                uri = item.localConfiguration?.uri?.toString().orEmpty(),
+                title = item.mediaMetadata.title?.toString() ?: "Lecture",
+                subtitle = item.mediaMetadata.artist?.toString(),
+                video = isVideo(item),
+            )
+        }
+        return SavedQueue.of(items, exo.currentMediaItemIndex, player.currentPosition)
     }
 
     fun next() {
@@ -212,6 +252,9 @@ object Playback {
 
     /** A Media3 item for one of the phone's files. */
     fun itemOf(m: Media): MediaItem = item(m.uri, m.title, m.folder, m.video)
+
+    /** A Media3 item for a saved one ([SavedQueue]). */
+    fun itemOf(s: SavedItem): MediaItem = item(s.uri, s.title, s.subtitle, s.video)
 
     /** A Media3 item for a file opened from another app, or a link (picture unknown until it plays). */
     fun item(uri: String, title: String, subtitle: String? = null, video: Boolean = false): MediaItem =

@@ -74,6 +74,8 @@
             android:authorities="app.lumo.wuos"
             android:exported="true" />
 
+        <!-- Media3's session only: no android.media.browse.MediaBrowserService action, so Android 13+
+             shows no « reprendre » card once Lumo has stopped (it would stay there, dead). -->
         <service
             android:name=".player.PlaybackService"
             android:exported="true"

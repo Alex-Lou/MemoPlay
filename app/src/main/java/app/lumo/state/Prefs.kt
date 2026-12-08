@@ -102,4 +102,9 @@ object Prefs {
     }
 
     fun rememberStream(url: String) = update { it.copy(streams = Streams.remember(it.streams, url)) }
+
+    /** The last queue, as text ([app.lumo.player.SavedQueue]): kept apart from the settings, it changes often. */
+    var queue: String?
+        get() = appContext.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("queue", null)
+        set(value) = appContext.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("queue", value).apply()
 }

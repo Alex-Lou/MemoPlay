@@ -32,7 +32,7 @@ class MiniWindow(private val activity: Activity) {
             val p = Playback.player
             when (intent.getStringExtra(WHAT)) {
                 BACK -> p.seekBack()
-                TOGGLE -> if (p.isPlaying) p.pause() else p.play()
+                TOGGLE -> if (p.isPlaying) p.pause() else Playback.resume()
                 FORWARD -> p.seekForward()
             }
         }

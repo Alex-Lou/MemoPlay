@@ -42,6 +42,6 @@ internal fun MiniPlayer(modifier: Modifier, aboveTabs: Boolean, onOpen: () -> Un
         Icon(if (s.video) Icons.video else Icons.music, null, tint = c.primary, modifier = Modifier.size(20.dp))
         Text(s.title, color = c.text, fontFamily = Fonts.body, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 10.dp))
         Box(Modifier.width(4.dp))
-        IconBtn(if (s.playing) Icons.pause else Icons.play, if (s.playing) "Pause" else "Lecture", { Playback.player.run { if (s.playing) pause() else play() } }, tint = c.primary)
+        IconBtn(if (s.playing) Icons.pause else Icons.play, if (s.playing) "Pause" else "Lecture", { if (s.playing) Playback.player.pause() else Playback.resume() }, tint = c.primary)
     }
 }

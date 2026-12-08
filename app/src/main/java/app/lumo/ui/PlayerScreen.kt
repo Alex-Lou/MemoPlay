@@ -356,7 +356,7 @@ private fun Buttons(s: PlayState, light: Boolean, modifier: Modifier = Modifier,
         if (!s.live) IconBtn(Icons.back10, "Reculer de 10 secondes", { Playback.player.seekBack() }, tint = ink)
         Box(
             Modifier.size(68.dp).clip(CircleShape).background(Brush.linearGradient(grad))
-                .clickable(onClickLabel = if (s.playing) "Pause" else "Lecture") { Playback.player.run { if (s.playing) pause() else play() } },
+                .clickable(onClickLabel = if (s.playing) "Pause" else "Lecture") { if (s.playing) Playback.player.pause() else Playback.resume() },
             contentAlignment = Alignment.Center,
         ) {
             val on = if (grad == c.grad) c.onPrimary else if (grad.first().luminance() > 0.45f) Color(0xFF14101C) else Color.White
