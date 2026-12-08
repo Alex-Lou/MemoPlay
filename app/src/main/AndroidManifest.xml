@@ -13,6 +13,7 @@
 
     <queries>
         <package android:name="app.wuos" />
+        <package android:name="app.wustore" />
         <!-- « Ouvrir un fichier » chooses in Fold-Up, our files app. -->
         <package android:name="app.foldup" />
     </queries>

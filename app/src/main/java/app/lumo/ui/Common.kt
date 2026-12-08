@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.lumo.wu.Signed
 import app.lumo.wu.WuLook
 import app.lumo.state.Prefs
 import app.lumo.update.UpdateCheck
@@ -197,12 +198,18 @@ fun UpdatePill() {
     }
 }
 
-/** Through WuOS (it downloads, Android asks « Mettre à jour ? »); else the browser. */
+/** Through WuOS (family update intent, if it is ours); else Wu Store; else the browser. */
 fun openUpdate(context: Context) {
-    try {
-        context.startActivity(Intent("app.wuos.action.UPDATE_Lumo").setPackage("app.wuos").putExtra("package", context.packageName))
-    } catch (_: ActivityNotFoundException) {
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(UpdateCheck.APK_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    val pm = context.packageManager
+    val wuos = Signed.by(pm, "app.wuos", Signed.WUOS)
+    val store = pm.getLaunchIntentForPackage("app.wustore")?.takeIf { Signed.by(pm, "app.wustore", Signed.WUSTORE) }
+    val tries = listOfNotNull(
+        if (wuos) Intent("app.wuos.action.UPDATE_APP").setPackage("app.wuos").putExtra("package", context.packageName) else null,
+        store,
+        Intent(Intent.ACTION_VIEW, Uri.parse(UpdateCheck.APK_URL)),
+    )
+    for (i in tries) {
+        if (runCatching { context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
     }
 }
 
